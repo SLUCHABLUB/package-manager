@@ -44,3 +44,7 @@ walkdir = "2.5.0"
 pedantic = { level = "deny", priority = -1 }
 
 missing_errors_doc = "allow"
+
+[dev-dependencies]
+indoc = "2.0.8"
+pretty_assertions = "1.4.1"

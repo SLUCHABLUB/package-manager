@@ -268,3 +268,105 @@ impl<'graph, Edge, Node> Iterator for ChildIterator<'graph, Edge, Node> {
         inner.next()
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use indoc::indoc;
+    use pretty_assertions::assert_eq;
+
+    #[track_caller]
+    fn assert_len<Node, Edge>(dag: &Dag<Node, Edge>, nodes: usize, edges: usize) {
+        assert_eq!(dag.inner.raw_nodes().len(), nodes, "node count");
+        assert_eq!(dag.inner.raw_edges().len(), edges, "edge count");
+    }
+
+    #[test]
+    fn add_node() {
+        let mut dag = Dag::<&str, &str>::new();
+
+        assert_len(&dag, 0, 0);
+
+        dag.add_node("cargo");
+
+        assert_len(&dag, 1, 0);
+
+        dag.add_node("libc");
+
+        assert_len(&dag, 2, 0);
+    }
+
+    #[test]
+    fn add_edge() {
+        let mut dag = Dag::<&str, &str>::new();
+
+        let cargo = dag.add_node("cargo");
+        let libc = dag.add_node("libc");
+
+        assert_len(&dag, 2, 0);
+
+        dag.add_edge(cargo, libc, "runtime").unwrap();
+
+        assert_len(&dag, 2, 1);
+
+        dag.add_edge(libc, cargo, "oh no").unwrap_err();
+    }
+
+    fn operations() -> Dag<&'static str, &'static str> {
+        let mut operations = Dag::<&str, &str>::new();
+
+        let plus = operations.add_node("+");
+        let minus = operations.add_node("-");
+        let times = operations.add_node("*");
+        let division = operations.add_node("/");
+        let exponentiation = operations.add_node("^");
+
+        operations.add_edge(times, plus, "goes before").unwrap();
+        operations.add_edge(times, minus, "goes before").unwrap();
+        operations
+            .add_edge(exponentiation, division, "goes before")
+            .unwrap();
+
+        operations
+            .add_edge(division, times, "goes before (or things get freaky)")
+            .unwrap();
+
+        assert_len(&operations, 5, 4);
+
+        operations
+    }
+
+    #[test]
+    fn debug() {
+        let operations = operations();
+
+        assert_eq!(
+            format!("{operations:#?}"),
+            indoc! {r#"
+                digraph {
+                    0 [ label = "\"+\"\l" ]
+                    1 [ label = "\"-\"\l" ]
+                    2 [ label = "\"*\"\l" ]
+                    3 [ label = "\"/\"\l" ]
+                    4 [ label = "\"^\"\l" ]
+                    2 -> 0 [ label = "\"goes before\"\l" ]
+                    2 -> 1 [ label = "\"goes before\"\l" ]
+                    4 -> 3 [ label = "\"goes before\"\l" ]
+                    3 -> 2 [ label = "\"goes before (or things get freaky)\"\l" ]
+                }
+            "#},
+        );
+    }
+
+    #[test]
+    fn filter_map_edges() {
+        let freaky = operations()
+            .filter_map_edges(|edge| edge.ends_with("(or things get freaky)").then_some("freaky"));
+
+        assert_len(&freaky, 5, 1);
+
+        let normal = operations().filter_map_edges(|edge| (edge.len() == 11).then_some("before"));
+
+        assert_len(&normal, 5, 3);
+    }
+}
