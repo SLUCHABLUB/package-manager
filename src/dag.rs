@@ -4,16 +4,16 @@ use petgraph::acyclic::Acyclic;
 use petgraph::acyclic::AcyclicEdgeError;
 use petgraph::algo::toposort;
 use petgraph::data::Build as _;
-use petgraph::data::DataMapMut as _;
+use petgraph::dot::Dot;
 use petgraph::graph::DiGraph;
+use petgraph::graph::EdgeIndex;
 use petgraph::graph::NodeIndex;
+use petgraph::visit::EdgeRef;
 use rapidhash::HashMapExt as _;
 use rapidhash::RapidHashMap;
-use std::convert::Infallible;
 use std::fmt::Debug;
 use std::iter::zip;
 
-#[derive(Debug)]
 pub(crate) struct Dag<Node, Edge> {
     inner: Acyclic<DiGraph<Node, Edge>>,
 }
@@ -38,10 +38,31 @@ impl<Node, Edge: 'static> Dag<Node, Edge> {
         self.inner.try_add_edge(from, to, edge).map(|_| ())
     }
 
-    pub(crate) fn recursive_map<NewNode: Send + Sync>(
+    pub(crate) fn filter_map_edges<NewEdge>(
         self,
-        mut function: impl FnMut(Node, ChildIterator<NewNode>) -> NewNode,
-    ) -> Dag<NewNode, Edge> {
+        mut function: impl FnMut(Edge) -> Option<NewEdge>,
+    ) -> Dag<Node, NewEdge>
+    where
+        NewEdge: 'static,
+    {
+        Dag {
+            inner: Acyclic::try_from_graph(
+                self.inner
+                    .into_inner()
+                    .filter_map_owned(|_index, node| Some(node), |_index, edge| function(edge)),
+            )
+            .expect("removing edges should not introduce cycles"),
+        }
+    }
+
+    pub(crate) fn recursive_map<NewNode>(
+        self,
+        mut function: impl FnMut(Node, ChildIterator<Edge, NewNode>) -> NewNode,
+    ) -> Dag<NewNode, Edge>
+    where
+        Edge: Sync,
+        NewNode: Send + Sync,
+    {
         // We need to collect here to not capture the DAG.
         let indexes = self
             .indexes_bottom_up()
@@ -65,12 +86,18 @@ impl<Node, Edge: 'static> Dag<Node, Edge> {
                 .take()
                 .expect("the node should not be taken yet due to the iteration order");
 
-            let mut children = children.into_iter().map(|index| {
-                new_nodes
-                    .get(index.index())
-                    .expect("the indexes should not be invalidated")
-                    .as_ref()
-                    .expect("the node should exist due to the iteration order")
+            let mut children = children.into_iter().map(|(edge, node)| {
+                (
+                    &edges
+                        .get(edge.index())
+                        .expect("the indexes should not be invalidated")
+                        .weight,
+                    new_nodes
+                        .get(node.index())
+                        .expect("the indexes should not be invalidated")
+                        .as_ref()
+                        .expect("the node should exist due to the iteration order"),
+                )
             });
             let children = ChildIterator(&mut children);
 
@@ -99,16 +126,6 @@ impl<Node, Edge: 'static> Dag<Node, Edge> {
         }
 
         dag
-    }
-
-    pub(crate) fn map<NewNode>(
-        self,
-        mut function: impl FnMut(Node) -> NewNode,
-    ) -> Dag<NewNode, Edge> {
-        // TODO: use try_ok which was stabilised 8h ago as of writing.
-        let Ok(mapped) = self.try_map::<_, Infallible>(|node| Ok(function(node)));
-
-        mapped
     }
 
     pub(crate) fn try_map<NewNode, Error>(
@@ -144,9 +161,10 @@ impl<Node, Edge: 'static> Dag<Node, Edge> {
     /// The returned iterator is over the results of the root nodes.
     pub(crate) fn try_reduce_leaves<Output, Error>(
         self,
-        mut function: impl FnMut(Node, ChildIterator<Output>) -> Result<Output, Error>,
+        mut function: impl FnMut(Node, ChildIterator<Edge, Output>) -> Result<Output, Error>,
     ) -> Result<impl Iterator<Item = Output> + Send, Error>
     where
+        Edge: Sync,
         Output: Send + Sync,
     {
         let mut outputs = RapidHashMap::new();
@@ -157,16 +175,20 @@ impl<Node, Edge: 'static> Dag<Node, Edge> {
             .map(|index| (index, self.children(index).collect_vec()))
             .collect_vec();
 
-        let mut nodes = self.map(Some);
+        let (nodes, edges) = self.into_nodes_and_edges();
+        let mut nodes = nodes.map(Some).collect_vec();
+        let edges = edges.collect_vec();
 
         for (index, children) in indexes {
             let node = nodes
-                .get_mut(index)
+                .get_mut(index.index())
                 .expect("the indexes should not be invalidated")
                 .take()
                 .expect("the node should not be taken yet due to the iteration order");
 
-            let mut children = children.into_iter().map(|index| &outputs[&index]);
+            let mut children = children
+                .into_iter()
+                .map(|(edge, child)| (&edges[edge.index()], &outputs[&child]));
             let children = ChildIterator(&mut children);
 
             let result = function(node, children)?;
@@ -177,22 +199,34 @@ impl<Node, Edge: 'static> Dag<Node, Edge> {
         Ok(outputs.into_values())
     }
 
-    fn get_mut(&mut self, index: NodeIndex) -> Option<&mut Node> {
-        self.inner.node_weight_mut(index)
-    }
+    fn children(&self, index: NodeIndex) -> impl Iterator<Item = (EdgeIndex, NodeIndex)> {
+        self.inner
+            .edges_directed(index, Direction::Outgoing)
+            .map(move |edge| {
+                let (parent, child) = self
+                    .inner
+                    .edge_endpoints(edge.id())
+                    .expect("the edge should have endpoints");
 
-    fn children(&self, index: NodeIndex) -> impl Iterator<Item = NodeIndex> {
-        self.inner.neighbors_directed(index, Direction::Outgoing)
+                debug_assert_eq!(index, parent);
+
+                (edge.id(), child)
+            })
     }
 
     pub(crate) fn indexed_nodes(&self) -> impl Iterator<Item = (NodeIndex, &Node)> {
         zip(self.inner.node_indices(), self.inner.node_weights())
     }
 
-    pub(crate) fn into_nodes(self) -> impl Iterator<Item = Node> {
-        let (nodes, _edges) = self.inner.into_inner().into_nodes_edges();
+    pub(crate) fn into_nodes_and_edges(
+        self,
+    ) -> (impl Iterator<Item = Node>, impl Iterator<Item = Edge>) {
+        let (nodes, edges) = self.inner.into_inner().into_nodes_edges();
 
-        nodes.into_iter().map(|node| node.weight)
+        (
+            nodes.into_iter().map(|node| node.weight),
+            edges.into_iter().map(|edge| edge.weight),
+        )
     }
 
     fn indexes_bottom_up(&self) -> impl Iterator<Item = NodeIndex> {
@@ -207,12 +241,28 @@ impl<Node, Edge: 'static> Dag<Node, Edge> {
     }
 }
 
-pub struct ChildIterator<'nodes, Node>(&'nodes mut (dyn Iterator<Item = &'nodes Node> + Send));
+impl<Node, Edge> Debug for Dag<Node, Edge>
+where
+    Node: Debug,
+    Edge: Debug,
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        Dot::new(&self.inner).graph_fmt(
+            f,
+            |node, f| write!(f, "{node:#?}"),
+            |edge, f| write!(f, "{edge:#?}"),
+        )
+    }
+}
 
-impl<'nodes, Node> Iterator for ChildIterator<'nodes, Node> {
-    type Item = &'nodes Node;
+pub struct ChildIterator<'graph, Edge, Node>(
+    &'graph mut (dyn Iterator<Item = (&'graph Edge, &'graph Node)> + Send),
+);
 
-    fn next(&mut self) -> Option<&'nodes Node> {
+impl<'graph, Edge, Node> Iterator for ChildIterator<'graph, Edge, Node> {
+    type Item = (&'graph Edge, &'graph Node);
+
+    fn next(&mut self) -> Option<(&'graph Edge, &'graph Node)> {
         let ChildIterator(inner) = self;
 
         inner.next()

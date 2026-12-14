@@ -27,20 +27,29 @@ use std::collections::BTreeSet;
 use std::ptr;
 use tracing::info;
 
+#[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
+enum DependencyKind {
+    Runtime,
+    Build,
+}
+
+impl DependencyKind {
+    fn into_build(self) -> Option<BuildDependency> {
+        match self {
+            DependencyKind::Runtime => None,
+            DependencyKind::Build => Some(BuildDependency),
+        }
+    }
+}
+
 #[derive(Debug)]
-struct RuntimeDependency;
-#[derive(Copy, Clone, Debug)]
 struct BuildDependency;
 
 // The two graphs share nodes && indexes.
 #[derive(Debug)]
 pub(crate) struct LockPlan {
-    // TODO: Can these be merged into a single graph?
-    /// A graph containing all the recipes and edges for their runtime dependencies.
-    runtime_dependencies: Dag<&'static Recipe, RuntimeDependency>,
-
-    /// A graph containing all the recipes and edges for their runtime dependencies.
-    build_dependencies: Dag<&'static Recipe, BuildDependency>,
+    /// A graph containing all the recipes and their dependencies.
+    dependencies: Dag<&'static Recipe, DependencyKind>,
 }
 
 #[derive(Debug)]
@@ -52,8 +61,7 @@ struct LockedRecipe {
 #[derive(Debug)]
 pub(crate) struct HashPlan {
     /// A graph containing all the recipes and edges for their runtime dependencies.
-    runtime_dependencies: Dag<LockedRecipe, RuntimeDependency>,
-    build_dependencies: Dag<&'static Recipe, BuildDependency>,
+    dependencies: Dag<LockedRecipe, DependencyKind>,
 }
 
 #[derive(Debug)]
@@ -115,8 +123,7 @@ pub(crate) struct StagePlan {
 impl LockPlan {
     pub(crate) fn new() -> LockPlan {
         LockPlan {
-            runtime_dependencies: Dag::new(),
-            build_dependencies: Dag::new(),
+            dependencies: Dag::new(),
         }
     }
 
@@ -143,17 +150,17 @@ impl LockPlan {
             return Ok(recipe);
         }
 
-        let index = self.runtime_dependencies.add_node(recipe);
+        let index = self.dependencies.add_node(recipe);
 
         // This should return the same value as `index`.
-        self.build_dependencies.add_node(recipe);
+        self.dependencies.add_node(recipe);
 
         self.add_children(
             recipe,
             index,
             recipe.dependencies(),
-            |plan| &mut plan.runtime_dependencies,
-            || RuntimeDependency,
+            |plan| &mut plan.dependencies,
+            || DependencyKind::Runtime,
             "runtime",
             recipes,
         )?;
@@ -162,11 +169,19 @@ impl LockPlan {
             recipe,
             index,
             &recipe.build_data().dependencies,
-            |plan| &mut plan.build_dependencies,
-            || BuildDependency,
+            |plan| &mut plan.dependencies,
+            || DependencyKind::Build,
             "build",
             recipes,
         )?;
+
+        info!(
+            "added {recipe} and it's deps: {:#?}",
+            self.dependencies
+                .indexed_nodes()
+                .map(|(_, node)| node.name())
+                .collect_vec()
+        );
 
         Ok((index, recipe))
     }
@@ -195,21 +210,20 @@ impl LockPlan {
 
     fn find_added_recipe(&self, recipe: &'static Recipe) -> Option<(NodeIndex, &'static Recipe)> {
         // Since both graphs have the same nodes and indexes, it doesn't matter which one we use here.
-        self.runtime_dependencies
+        self.dependencies
             .indexed_nodes()
             .map(|(index, node)| (index, *node))
             .find(|(_, node)| ptr::eq(*node, recipe))
     }
 
     pub(crate) fn lock(self, host: &HostDirectories) -> anyhow::Result<HashPlan> {
-        let LockPlan {
-            runtime_dependencies,
-            build_dependencies,
-        } = self;
+        let LockPlan { dependencies } = self;
 
         info!("generating recipe download locks");
 
-        let runtime_dependencies = runtime_dependencies.try_map(|recipe| {
+        dbg!(&dependencies);
+
+        let dependencies = dependencies.try_map(|recipe| {
             anyhow::Ok(LockedRecipe {
                 recipe,
                 lock: find_cached_download_lock_or_create(recipe, host)?,
@@ -218,10 +232,7 @@ impl LockPlan {
 
         info!("generated all locks");
 
-        Ok(HashPlan {
-            runtime_dependencies,
-            build_dependencies,
-        })
+        Ok(HashPlan { dependencies })
     }
 }
 
@@ -257,32 +268,21 @@ fn runtime_cycle_error(
 
 impl HashPlan {
     pub(crate) fn hash(self) -> DownloadPlan {
-        let HashPlan {
-            runtime_dependencies,
-            build_dependencies,
-        } = self;
+        let HashPlan { dependencies } = self;
 
         info!("generating recipe hashes");
 
-        let mut locked_recipes: Vec<_> = runtime_dependencies.into_nodes().collect();
-        let mut locked_recipe = |recipe| {
-            let index = locked_recipes
-                .iter()
-                .position(|locked| ptr::eq(locked.recipe, recipe))
-                .expect("the recipe should not have been taken");
+        // dbg!(&dependencies);
 
-            locked_recipes.swap_remove(index)
-        };
+        let hashed_recipes = dependencies
+            .recursive_map(|locked, dependencies| {
+                let hash = hash_recipe(&locked, dependencies);
 
-        let hashed_recipes = build_dependencies.recursive_map(|recipe, dependencies| {
-            let locked_recipe = locked_recipe(recipe);
+                let LockedRecipe { recipe, lock } = locked;
 
-            let hash = hash_recipe(&locked_recipe, dependencies);
-
-            let LockedRecipe { recipe, lock } = locked_recipe;
-
-            HashedRecipe { recipe, lock, hash }
-        });
+                HashedRecipe { recipe, lock, hash }
+            })
+            .filter_map_edges(DependencyKind::into_build);
 
         info!("generated all recipe hashes");
 
@@ -294,14 +294,14 @@ impl HashPlan {
 
 fn hash_recipe<'recipes>(
     locked: &LockedRecipe,
-    dependencies: impl IntoIterator<Item = &'recipes HashedRecipe>,
+    dependencies: impl IntoIterator<Item = (&'recipes DependencyKind, &'recipes HashedRecipe)>,
 ) -> u64 {
     let dependencies = dependencies
         .into_iter()
-        .map(|dependency| dependency.hash)
+        .map(|(kind, dependency)| (*kind, dependency.hash))
         .collect();
 
-    let hash_input: (&Build, &DownloadLock, BTreeSet<u64>) =
+    let hash_input: (&Build, &DownloadLock, BTreeSet<(DependencyKind, u64)>) =
         (locked.recipe.build_data(), &locked.lock, dependencies);
 
     hash(hash_input)
@@ -351,7 +351,9 @@ impl BuildPlan {
                 let image = build(
                     downloaded.recipe,
                     downloaded.source,
-                    children.map(|built| &built.image).collect_vec(),
+                    children
+                        .map(|(BuildDependency, built)| &built.image)
+                        .collect_vec(),
                     sandbox,
                     target,
                     host,
