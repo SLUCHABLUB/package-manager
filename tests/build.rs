@@ -31,13 +31,18 @@ struct BuildDirectories {
     home: PathBuf,
 }
 
-// TODO: Clean the build directory before each run.
-// TODO: Refactor the parameters.
-fn set_up_build_directories(directory: &str, manifest_name: &str) -> BuildDirectories {
-    let tests = Path::new(env!("CARGO_TARGET_TMPDIR")).join(directory);
-    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/assets");
+const TEMPORARY_DIRECTORY: &str = env!("CARGO_TARGET_TMPDIR");
+const MANIFEST_DIRECTORY: &str = env!("CARGO_MANIFEST_DIR");
 
-    let manifest_source = assets.join("manifests").join(manifest_name);
+// TODO: Clean the build directory before each run.
+fn set_up_build_directories(manifest_basename: &str) -> BuildDirectories {
+    let tests = Path::new(TEMPORARY_DIRECTORY).join(format!("build_{manifest_basename}"));
+    let assets = Path::new(MANIFEST_DIRECTORY).join("tests/assets");
+
+    let manifest_source = assets
+        .join("manifests")
+        .join(manifest_basename)
+        .with_added_extension(".toml");
     let recipes_source = assets.join("recipes");
 
     let system_image = tests.join("system_image");
@@ -64,10 +69,7 @@ fn set_up_build_directories(directory: &str, manifest_name: &str) -> BuildDirect
 }
 
 fn build(manifest_basename: &str) {
-    let directories = set_up_build_directories(
-        &format!("build_{manifest_basename}"),
-        &format!("{manifest_basename}.toml"),
-    );
+    let directories = set_up_build_directories(manifest_basename);
 
     let mut command = create_command();
 
