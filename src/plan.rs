@@ -51,7 +51,7 @@ pub(crate) struct LockPlan {
     dependencies: Dag<&'static Recipe, DependencyKind>,
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
 struct LockedRecipe {
     recipe: &'static Recipe,
     lock: DownloadLock,
@@ -63,7 +63,7 @@ pub(crate) struct HashPlan {
     dependencies: Dag<LockedRecipe, DependencyKind>,
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
 struct HashedRecipe {
     recipe: &'static Recipe,
     lock: DownloadLock,
@@ -75,7 +75,7 @@ pub(crate) struct DownloadPlan {
     recipes: Dag<HashedRecipe, BuildDependency>,
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
 struct DownloadedRecipe {
     recipe: &'static Recipe,
     source: Source,
@@ -212,8 +212,6 @@ impl LockPlan {
         let LockPlan { dependencies } = self;
 
         info!("generating recipe download locks");
-
-        dbg!(&dependencies);
 
         let dependencies = dependencies.try_map(|recipe| {
             anyhow::Ok(LockedRecipe {

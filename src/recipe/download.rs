@@ -91,7 +91,7 @@ impl Download {
     }
 }
 
-#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug, Serialize, Deserialize)]
+#[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Compression {
     None,
@@ -109,7 +109,7 @@ impl Compression {
 }
 
 #[derive(Debug, Serialize)]
-#[derive_where(Hash, Eq, PartialEq)]
+#[derive_where(Hash, Eq, PartialEq, Ord, PartialOrd)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum DownloadLock {
     #[serde(skip)]

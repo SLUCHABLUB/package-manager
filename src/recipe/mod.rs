@@ -108,6 +108,21 @@ impl PartialEq for Recipe {
 
 impl Eq for Recipe {}
 
+/// Recipes are compared by their path.
+///
+/// See the [`PartialEq`] implementation for reasoning.
+impl PartialOrd for Recipe {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Recipe {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        Ord::cmp(self.path.as_os_str(), other.path.as_os_str())
+    }
+}
+
 impl Display for Recipe {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "the `{}` recipe at `{}`", self.name, self.path)

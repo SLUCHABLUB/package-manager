@@ -59,7 +59,7 @@ pub(super) fn find_cached_repository_or_initialise(
 }
 
 /// A downloaded (and extracted) source tree.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) struct Source(pub Box<HostPath>);
 
 impl Source {

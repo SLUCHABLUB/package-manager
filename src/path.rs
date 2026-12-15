@@ -31,7 +31,7 @@ macro_rules! join_namespaced_path {
 
 pub(crate) use join_namespaced_path;
 
-#[derive(Eq, PartialEq, Hash, Debug, Serialize)]
+#[derive(Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Serialize)]
 #[repr(transparent)]
 struct AbsolutePath(Path);
 
@@ -87,7 +87,7 @@ impl Display for AbsolutePath {
     }
 }
 
-#[derive(Eq, PartialEq, Debug, Serialize)]
+#[derive(Eq, PartialEq, Ord, PartialOrd, Debug, Serialize)]
 #[repr(transparent)]
 #[serde(transparent)]
 pub(crate) struct HostPath(AbsolutePath);

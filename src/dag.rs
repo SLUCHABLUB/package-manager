@@ -4,13 +4,13 @@ use petgraph::acyclic::Acyclic;
 use petgraph::acyclic::AcyclicEdgeError;
 use petgraph::algo::toposort;
 use petgraph::data::Build as _;
-use petgraph::dot::Dot;
 use petgraph::graph::DiGraph;
 use petgraph::graph::EdgeIndex;
 use petgraph::graph::NodeIndex;
 use petgraph::visit::EdgeRef;
 use rapidhash::HashMapExt as _;
 use rapidhash::RapidHashMap;
+use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::iter::zip;
 
@@ -91,7 +91,7 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
         // We need to collect here to not capture the DAG.
         let indexes = self
             .indexes_bottom_up()
-            .map(|index| (index, self.children(index).collect_vec()))
+            .map(|index| (index, self.child_indexes(index).collect_vec()))
             .collect_vec();
 
         let (nodes, edges) = self.inner.into_inner().into_nodes_edges();
@@ -200,7 +200,7 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
         // We need to collect here to not capture the DAG.
         let indexes = self
             .indexes_bottom_up()
-            .map(|index| (index, self.children(index).collect_vec()))
+            .map(|index| (index, self.child_indexes(index).collect_vec()))
             .collect_vec();
 
         let (nodes, edges) = self.into_nodes_and_edges();
@@ -227,7 +227,7 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
         Ok(outputs.into_values())
     }
 
-    fn children(&self, index: NodeIndex) -> impl Iterator<Item = (EdgeIndex, NodeIndex)> {
+    fn child_indexes(&self, index: NodeIndex) -> impl Iterator<Item = (EdgeIndex, NodeIndex)> {
         self.inner
             .edges_directed(index, Direction::Outgoing)
             .map(move |edge| {
@@ -240,6 +240,19 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
 
                 (edge.id(), child)
             })
+    }
+
+    fn children(&self, index: NodeIndex) -> impl Iterator<Item = (&Edge, &Node)> {
+        self.child_indexes(index).map(|(edge_index, node_index)| {
+            (
+                self.inner
+                    .edge_weight(edge_index)
+                    .expect("the index should be valid"),
+                self.inner
+                    .node_weight(node_index)
+                    .expect("the index should be valid"),
+            )
+        })
     }
 
     fn has_edge(&self, from: NodeIndex, to: NodeIndex, edge: &Edge) -> bool {
@@ -271,15 +284,18 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
 
 impl<Node, Edge> Debug for Dag<Node, Edge>
 where
-    Node: Debug,
-    Edge: Debug,
+    Node: Ord + Debug,
+    Edge: Ord + Debug + 'static,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Dot::new(&self.inner).graph_fmt(
-            f,
-            |node, f| write!(f, "{node:#?}"),
-            |edge, f| write!(f, "{edge:#?}"),
-        )
+        self.indexed_nodes()
+            .map(|(index, node)| {
+                let children = self.children(index).collect::<BTreeMap<_, _>>();
+
+                (node, children)
+            })
+            .collect::<BTreeMap<_, _>>()
+            .fmt(f)
     }
 }
 
@@ -369,18 +385,20 @@ mod test {
         let operations = operations();
 
         assert_eq!(
-            format!("{operations:#?}"),
+            format!("{operations:#?}\n"),
             indoc! {r#"
-                digraph {
-                    0 [ label = "\"+\"\l" ]
-                    1 [ label = "\"-\"\l" ]
-                    2 [ label = "\"*\"\l" ]
-                    3 [ label = "\"/\"\l" ]
-                    4 [ label = "\"^\"\l" ]
-                    2 -> 0 [ label = "\"goes before\"\l" ]
-                    2 -> 1 [ label = "\"goes before\"\l" ]
-                    4 -> 3 [ label = "\"goes before\"\l" ]
-                    3 -> 2 [ label = "\"goes before (or things get freaky)\"\l" ]
+                {
+                    "*": {
+                        "goes before": "+",
+                    },
+                    "+": {},
+                    "-": {},
+                    "/": {
+                        "goes before (or things get freaky)": "*",
+                    },
+                    "^": {
+                        "goes before": "/",
+                    },
                 }
             "#},
         );
