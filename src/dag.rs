@@ -11,6 +11,7 @@ use petgraph::visit::EdgeRef;
 use rapidhash::HashMapExt as _;
 use rapidhash::RapidHashMap;
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::fmt::Debug;
 use std::iter::zip;
 
@@ -290,9 +291,15 @@ where
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.indexed_nodes()
             .map(|(index, node)| {
-                let children = self.children(index).collect::<BTreeMap<_, _>>();
+                let mut children_by_edge = BTreeMap::<&Edge, BTreeSet<&Node>>::new();
 
-                (node, children)
+                for (edge, child) in self.children(index) {
+                    let children = children_by_edge.entry(edge).or_default();
+
+                    children.insert(child);
+                }
+
+                (node, children_by_edge)
             })
             .collect::<BTreeMap<_, _>>()
             .fmt(f)
@@ -350,7 +357,9 @@ mod test {
         let expected = indoc! {r#"
             {
                 "cargo": {
-                    "runtime": "libc",
+                    "runtime": {
+                        "libc",
+                    },
                 },
                 "libc": {},
             }
@@ -405,15 +414,22 @@ mod test {
             indoc! {r#"
                 {
                     "*": {
-                        "goes before": "+",
+                        "goes before": {
+                            "+",
+                            "-",
+                        },
                     },
                     "+": {},
                     "-": {},
                     "/": {
-                        "goes before (or things get freaky)": "*",
+                        "goes before (or things get freaky)": {
+                            "*",
+                        },
                     },
                     "^": {
-                        "goes before": "/",
+                        "goes before": {
+                            "/",
+                        },
                     },
                 }
             "#},
@@ -434,7 +450,9 @@ mod test {
                     "+": {},
                     "-": {},
                     "/": {
-                        "freaky": "*",
+                        "freaky": {
+                            "*",
+                        },
                     },
                     "^": {},
                 }
@@ -449,13 +467,18 @@ mod test {
             indoc! {r#"
                 {
                     "*": {
-                        "before": "+",
+                        "before": {
+                            "+",
+                            "-",
+                        },
                     },
                     "+": {},
                     "-": {},
                     "/": {},
                     "^": {
-                        "before": "/",
+                        "before": {
+                            "/",
+                        },
                     },
                 }
             "#},
