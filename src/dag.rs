@@ -484,4 +484,44 @@ mod test {
             "#},
         );
     }
+
+    #[test]
+    fn recursive_map() {
+        let dag = operations();
+
+        let mapped = dag.recursive_map(|node, children| {
+            format!(
+                "{node}{}",
+                children
+                    .map(|(edge, child)| format!(" {edge} {child}"))
+                    .collect::<String>()
+            )
+        });
+
+        assert_debug(
+            &mapped,
+            indoc! {r#"
+                {
+                    "* goes before - goes before +": {
+                        "goes before": {
+                            "+",
+                            "-",
+                        },
+                    },
+                    "+": {},
+                    "-": {},
+                    "/ goes before (or things get freaky) * goes before - goes before +": {
+                        "goes before (or things get freaky)": {
+                            "* goes before - goes before +",
+                        },
+                    },
+                    "^ goes before / goes before (or things get freaky) * goes before - goes before +": {
+                        "goes before": {
+                            "/ goes before (or things get freaky) * goes before - goes before +",
+                        },
+                    },
+                }
+            "#},
+        );
+    }
 }
