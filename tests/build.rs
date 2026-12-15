@@ -11,6 +11,7 @@ use crate::utilities::command::set_environment;
 
 use crate::utilities::assert::ResultExtension as _;
 use fs_err::create_dir_all;
+use std::fs;
 use std::io;
 use std::os::unix;
 use std::path::Path;
@@ -25,6 +26,11 @@ fn symlink(original: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
     }
 }
 
+fn make_directory_empty(directory: &Path) {
+    fs::remove_dir_all(directory).assert_ok();
+    fs::create_dir_all(directory).assert_ok();
+}
+
 struct BuildDirectories {
     test: PathBuf,
     system_image: PathBuf,
@@ -32,17 +38,21 @@ struct BuildDirectories {
 }
 
 const TEMPORARY_DIRECTORY: &str = env!("CARGO_TARGET_TMPDIR");
-const MANIFEST_DIRECTORY: &str = env!("CARGO_MANIFEST_DIR");
+const PROJECT_DIRECTORY: &str = env!("CARGO_MANIFEST_DIR");
 
-// TODO: Clean the build directory before each run.
 fn set_up_build_directories(manifest_basename: &str) -> BuildDirectories {
-    let tests = Path::new(TEMPORARY_DIRECTORY).join(format!("build_{manifest_basename}"));
-    let assets = Path::new(MANIFEST_DIRECTORY).join("tests/assets");
+    let temporary_directory = Path::new(TEMPORARY_DIRECTORY);
+    let project_directory = Path::new(PROJECT_DIRECTORY);
+
+    make_directory_empty(temporary_directory);
+
+    let tests = temporary_directory.join(format!("build_{manifest_basename}"));
+    let assets = project_directory.join("tests/assets");
 
     let manifest_source = assets
         .join("manifests")
         .join(manifest_basename)
-        .with_added_extension(".toml");
+        .with_added_extension("toml");
     let recipes_source = assets.join("recipes");
 
     let system_image = tests.join("system_image");
