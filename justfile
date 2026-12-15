@@ -1,3 +1,4 @@
+set default-list
 set ignore-comments
 
 clean-tests:
