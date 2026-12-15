@@ -28,21 +28,6 @@ impl<Node, Edge> Dag<Node, Edge> {
 }
 
 impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
-    // TODO: Use usize for indexes?
-    fn index_of_node(&self, node: &Node) -> Option<NodeIndex> {
-        self.inner
-            .node_weights()
-            .position(|other| other == node)
-            .map(NodeIndex::new)
-    }
-
-    fn has_edge(&self, from: NodeIndex, to: NodeIndex, edge: &Edge) -> bool {
-        self.inner
-            .edges_connecting(from, to)
-            .map(|connection| connection.weight())
-            .contains(edge)
-    }
-
     pub(crate) fn add_node(&mut self, node: Node) -> NodeIndex {
         match self.index_of_node(&node) {
             Some(existing) => existing,
@@ -78,6 +63,21 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
             )
             .expect("removing edges should not introduce cycles"),
         }
+    }
+
+    pub(crate) fn indexed_nodes(&self) -> impl Iterator<Item = (NodeIndex, &Node)> {
+        zip(self.inner.node_indices(), self.inner.node_weights())
+    }
+
+    pub(crate) fn into_nodes_and_edges(
+        self,
+    ) -> (impl Iterator<Item = Node>, impl Iterator<Item = Edge>) {
+        let (nodes, edges) = self.inner.into_inner().into_nodes_edges();
+
+        (
+            nodes.into_iter().map(|node| node.weight),
+            edges.into_iter().map(|edge| edge.weight),
+        )
     }
 
     pub(crate) fn recursive_map<NewNode>(
@@ -242,19 +242,19 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
             })
     }
 
-    pub(crate) fn indexed_nodes(&self) -> impl Iterator<Item = (NodeIndex, &Node)> {
-        zip(self.inner.node_indices(), self.inner.node_weights())
+    fn has_edge(&self, from: NodeIndex, to: NodeIndex, edge: &Edge) -> bool {
+        self.inner
+            .edges_connecting(from, to)
+            .map(|connection| connection.weight())
+            .contains(edge)
     }
 
-    pub(crate) fn into_nodes_and_edges(
-        self,
-    ) -> (impl Iterator<Item = Node>, impl Iterator<Item = Edge>) {
-        let (nodes, edges) = self.inner.into_inner().into_nodes_edges();
-
-        (
-            nodes.into_iter().map(|node| node.weight),
-            edges.into_iter().map(|edge| edge.weight),
-        )
+    // TODO: Use usize for indexes?
+    fn index_of_node(&self, node: &Node) -> Option<NodeIndex> {
+        self.inner
+            .node_weights()
+            .position(|other| other == node)
+            .map(NodeIndex::new)
     }
 
     fn indexes_bottom_up(&self) -> impl Iterator<Item = NodeIndex> {
