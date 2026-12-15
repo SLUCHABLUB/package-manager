@@ -17,15 +17,6 @@ use std::os::unix;
 use std::path::Path;
 use std::path::PathBuf;
 
-// TODO: Overwrite if the target is a symlink.
-fn symlink(original: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
-    // Symlinks are freaky on some weird OSes.
-    match unix::fs::symlink(original, to) {
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-        result => result,
-    }
-}
-
 fn make_directory_empty(directory: &Path) {
     fs::remove_dir_all(directory).assert_ok();
     fs::create_dir_all(directory).assert_ok();
@@ -67,9 +58,9 @@ fn set_up_build_directories(manifest_basename: &str) -> BuildDirectories {
     create_dir_all(&home).assert_ok();
     create_dir_all(&config).assert_ok();
 
-    // TODO: Move the assert into the function.
-    symlink(manifest_source, manifest_target).assert_ok();
-    symlink(recipes_source, recipes_target).assert_ok();
+    // Symlinks are freaky on some weird OSes, so we need to use the unix module.
+    unix::fs::symlink(manifest_source, manifest_target).assert_ok();
+    unix::fs::symlink(recipes_source, recipes_target).assert_ok();
 
     BuildDirectories {
         test: tests,
