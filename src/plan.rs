@@ -48,7 +48,6 @@ impl DependencyKind {
 #[derive(Debug)]
 struct BuildDependency;
 
-// The two graphs share nodes && indexes.
 #[derive(Debug)]
 pub(crate) struct LockPlan {
     /// A graph containing all the recipes and their dependencies.
