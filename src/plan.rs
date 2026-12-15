@@ -19,6 +19,7 @@ use crate::hash;
 use crate::recipe::Build;
 use crate::stage;
 use anyhow::anyhow;
+use derive_more::Display;
 use fn_error_context::context;
 use itertools::Itertools;
 use petgraph::acyclic::AcyclicEdgeError;
@@ -27,9 +28,11 @@ use std::collections::BTreeSet;
 use std::ptr;
 use tracing::info;
 
-#[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
+#[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Display)]
 enum DependencyKind {
+    #[display("runtime")]
     Runtime,
+    #[display("build")]
     Build,
 }
 
@@ -159,9 +162,7 @@ impl LockPlan {
             recipe,
             index,
             recipe.dependencies(),
-            |plan| &mut plan.dependencies,
-            || DependencyKind::Runtime,
-            "runtime",
+            DependencyKind::Runtime,
             recipes,
         )?;
 
@@ -169,9 +170,7 @@ impl LockPlan {
             recipe,
             index,
             &recipe.build_data().dependencies,
-            |plan| &mut plan.dependencies,
-            || DependencyKind::Build,
-            "build",
+            DependencyKind::Build,
             recipes,
         )?;
 
@@ -187,22 +186,19 @@ impl LockPlan {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn add_children<Dependency: 'static>(
+    fn add_children(
         &mut self,
         recipe: &'static Recipe,
         index: NodeIndex,
         dependencies: &Dependencies,
-        // Since `&mut self` takes all of self as mutable, this needs to be a function.
-        mut graph: impl FnMut(&mut Self) -> &mut Dag<&'static Recipe, Dependency>,
-        mut edge: impl FnMut() -> Dependency,
-        dependency_type: &'static str,
+        dependency_kind: DependencyKind,
         recipes: &'static RecipeStore,
     ) -> anyhow::Result<()> {
         for (dependency, version) in &dependencies.versions {
             let (child_index, child) = self.add_recipe_inner(dependency, version, recipes)?;
-            graph(self)
-                .add_edge(index, child_index, edge())
-                .map_err(|error| runtime_cycle_error(&error, recipe, child, dependency_type))?;
+            self.dependencies
+                .add_edge(index, child_index, dependency_kind)
+                .map_err(|error| dependency_cycle_error(&error, recipe, child))?;
         }
 
         Ok(())
@@ -236,28 +232,27 @@ impl LockPlan {
     }
 }
 
-fn runtime_cycle_error(
+fn dependency_cycle_error(
     error: &AcyclicEdgeError<NodeIndex>,
     parent: &Recipe,
     child: &Recipe,
-    dependency_type: &'static str,
 ) -> anyhow::Error {
     match error {
         // The index here is either the parent or the child.
         AcyclicEdgeError::Cycle(_) => anyhow!(
-            "cyclic {dependency_type} dependency found between `{}` version `{}` and `{}` version `{}`",
+            "cyclic dependency found between `{}` version `{}` and `{}` version `{}`",
             parent.name(),
             parent.version(),
             child.name(),
             child.version()
         ),
         AcyclicEdgeError::SelfLoop => anyhow!(
-            "{dependency_type} dependency found from `{}` version `{}` to itself",
+            "dependency found from `{}` version `{}` to itself",
             parent.name(),
             parent.version(),
         ),
         AcyclicEdgeError::InvalidEdge => anyhow!(
-            "unable to add {dependency_type} dependency from `{}` version `{}` to `{}` version `{}`",
+            "unable to add dependency from `{}` version `{}` to `{}` version `{}`",
             parent.name(),
             parent.version(),
             child.name(),
