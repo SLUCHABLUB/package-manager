@@ -12,7 +12,6 @@ use crate::utilities::command::set_environment;
 use crate::utilities::assert::ResultExtension as _;
 use fs_err::create_dir_all;
 use std::fs;
-use std::io;
 use std::os::unix;
 use std::path::Path;
 use std::path::PathBuf;

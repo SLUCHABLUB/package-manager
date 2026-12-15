@@ -486,6 +486,10 @@ mod test {
     }
 
     #[test]
+    #[expect(
+        clippy::format_collect,
+        reason = "easier to read; performance does not matter in tests"
+    )]
     fn recursive_map() {
         let dag = operations();
 
