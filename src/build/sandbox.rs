@@ -24,7 +24,7 @@ use serde::Deserialize;
 use tracing::info;
 use tracing::warn;
 
-#[derive(Copy, Clone, Deserialize, FromStr)]
+#[derive(Copy, Clone, Debug, Deserialize, FromStr)]
 #[serde(rename_all = "snake_case")]
 #[from_str(rename_all = "snake_case")]
 pub(crate) enum Sandbox {

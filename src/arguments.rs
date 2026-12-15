@@ -1,13 +1,13 @@
 use crate::build::Sandbox;
 use std::path::Path;
 
-#[derive(clap::Parser)]
+#[derive(Debug, clap::Parser)]
 pub(crate) struct Arguments {
     #[clap(subcommand)]
     pub action: Action,
 }
 
-#[derive(clap::Subcommand)]
+#[derive(Debug, clap::Subcommand)]
 pub(crate) enum Action {
     Update {
         // TODO: Allow the use to specify multiple.

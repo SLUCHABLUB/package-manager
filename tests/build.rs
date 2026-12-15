@@ -16,6 +16,7 @@ use std::os::unix;
 use std::path::Path;
 use std::path::PathBuf;
 
+// TODO: Overwrite if the target is a symlink.
 fn symlink(original: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
     // Symlinks are freaky on some weird OSes.
     match unix::fs::symlink(original, to) {
@@ -30,34 +31,40 @@ struct BuildDirectories {
     home: PathBuf,
 }
 
-fn setup_build(directory: &str, manifest_name: &str) -> BuildDirectories {
-    let test_directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(directory);
+// TODO: Clean the build directory before each run.
+// TODO: Refactor the parameters.
+fn set_up_build_directories(directory: &str, manifest_name: &str) -> BuildDirectories {
+    let tests = Path::new(env!("CARGO_TARGET_TMPDIR")).join(directory);
     let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/assets");
 
-    let system_image = test_directory.join("system_image");
-    let home = test_directory.join("home");
+    let manifest_source = assets.join("manifests").join(manifest_name);
+    let recipes_source = assets.join("recipes");
+
+    let system_image = tests.join("system_image");
+    let home = tests.join("home");
+
+    // TODO: Test that we don't hardcode the package name.
+    let config = home.join(".config/package-manager");
+    let manifest_target = config.join("manifest.toml");
+    let recipes_target = config.join("recipes");
 
     create_dir_all(&system_image).assert_ok();
     create_dir_all(&home).assert_ok();
+    create_dir_all(&config).assert_ok();
 
-    symlink(
-        assets.join("manifests").join(manifest_name),
-        test_directory.join("manifest.toml"),
-    )
-    .assert_ok();
-    if !test_directory.join("recipes").exists() {
-        symlink(assets.join("recipes"), test_directory.join("recipes")).assert_ok();
-    }
+    // TODO: Move the assert into the function.
+    symlink(manifest_source, manifest_target).assert_ok();
+    symlink(recipes_source, recipes_target).assert_ok();
 
     BuildDirectories {
-        test: test_directory,
+        test: tests,
         system_image,
         home,
     }
 }
 
 fn build(manifest_basename: &str) {
-    let directories = setup_build(
+    let directories = set_up_build_directories(
         &format!("build_{manifest_basename}"),
         &format!("{manifest_basename}.toml"),
     );
@@ -66,7 +73,16 @@ fn build(manifest_basename: &str) {
 
     command.arg("update");
 
-    command.args(["--manifest", "manifest.toml"]);
+    // TODO: Remove this.
+    command.args([
+        "--manifest",
+        directories
+            .home
+            .join(".config/package-manager/manifest.toml")
+            .to_str()
+            .unwrap(),
+    ]);
+
     command.arg("--root").arg(&directories.system_image);
 
     // TODO: Don't force landlock here.
@@ -75,6 +91,8 @@ fn build(manifest_basename: &str) {
     set_environment(&mut command, &directories.home);
 
     let output = run_command_in(command, &directories.test);
+
+    dbg!(&output);
 
     assert_success(&output);
     assert_no_error_logs(&output);
