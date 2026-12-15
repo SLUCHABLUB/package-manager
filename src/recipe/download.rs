@@ -91,7 +91,7 @@ impl Download {
     }
 }
 
-#[derive(Copy, Clone, Hash, Debug, Serialize, Deserialize)]
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Compression {
     None,
@@ -109,7 +109,7 @@ impl Compression {
 }
 
 #[derive(Debug, Serialize)]
-#[derive_where(Hash)]
+#[derive_where(Hash, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum DownloadLock {
     #[serde(skip)]
@@ -122,12 +122,12 @@ pub(crate) enum DownloadLock {
         commit: ObjectId,
         // Boxed so clippy doesn't complain about it's size.
         #[serde(skip_serializing)]
-        #[derive_where(skip(Hash))]
+        #[derive_where(skip(EqHashOrd))]
         repository: Box<ThreadSafeRepository>,
     },
     Tarball {
         // TODO: Switch the option between these two.
-        #[derive_where(skip(Hash))]
+        #[derive_where(skip(EqHashOrd))]
         real_url: Url,
         virtual_url: Option<Url>,
         compression: Compression,

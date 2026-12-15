@@ -87,7 +87,7 @@ impl Display for AbsolutePath {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Eq, PartialEq, Debug, Serialize)]
 #[repr(transparent)]
 #[serde(transparent)]
 pub(crate) struct HostPath(AbsolutePath);

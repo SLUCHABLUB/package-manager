@@ -95,6 +95,19 @@ impl Recipe {
     }
 }
 
+/// Two recipes are considered equal if and only if they have the same path.
+///
+/// You may wish to symlink recipes to avoid duplication but for them to still count as different recipes.
+/// If you want to reuse another recipe you should instead make it a dependency.
+impl PartialEq for Recipe {
+    fn eq(&self, other: &Self) -> bool {
+        // The paths should be regular.
+        self.path.as_os_str() == other.path.as_os_str()
+    }
+}
+
+impl Eq for Recipe {}
+
 impl Display for Recipe {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "the `{}` recipe at `{}`", self.name, self.path)

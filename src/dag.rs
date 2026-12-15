@@ -14,19 +14,40 @@ use rapidhash::RapidHashMap;
 use std::fmt::Debug;
 use std::iter::zip;
 
+/// An acyclic directed graph with unique nodes and unique per-node-pair edge weights.
 pub(crate) struct Dag<Node, Edge> {
     inner: Acyclic<DiGraph<Node, Edge>>,
 }
 
-impl<Node, Edge: 'static> Dag<Node, Edge> {
+impl<Node, Edge> Dag<Node, Edge> {
     pub(crate) fn new() -> Self {
         Dag {
             inner: Acyclic::new(),
         }
     }
+}
+
+impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
+    // TODO: Use usize for indexes?
+    fn index_of_node(&self, node: &Node) -> Option<NodeIndex> {
+        self.inner
+            .node_weights()
+            .position(|other| other == node)
+            .map(NodeIndex::new)
+    }
+
+    fn has_edge(&self, from: NodeIndex, to: NodeIndex, edge: &Edge) -> bool {
+        self.inner
+            .edges_connecting(from, to)
+            .map(|connection| connection.weight())
+            .contains(edge)
+    }
 
     pub(crate) fn add_node(&mut self, node: Node) -> NodeIndex {
-        self.inner.add_node(node)
+        match self.index_of_node(&node) {
+            Some(existing) => existing,
+            None => self.inner.add_node(node),
+        }
     }
 
     pub(crate) fn add_edge(
@@ -35,7 +56,11 @@ impl<Node, Edge: 'static> Dag<Node, Edge> {
         to: NodeIndex,
         edge: Edge,
     ) -> Result<(), AcyclicEdgeError<NodeIndex>> {
-        self.inner.try_add_edge(from, to, edge).map(|_| ())
+        if !self.has_edge(from, to, &edge) {
+            self.inner.try_add_edge(from, to, edge).map(|_| ())?;
+        }
+
+        Ok(())
     }
 
     pub(crate) fn filter_map_edges<NewEdge>(
@@ -61,7 +86,7 @@ impl<Node, Edge: 'static> Dag<Node, Edge> {
     ) -> Dag<NewNode, Edge>
     where
         Edge: Sync,
-        NewNode: Send + Sync,
+        NewNode: Eq + Send + Sync,
     {
         // We need to collect here to not capture the DAG.
         let indexes = self
@@ -131,7 +156,10 @@ impl<Node, Edge: 'static> Dag<Node, Edge> {
     pub(crate) fn try_map<NewNode, Error>(
         self,
         mut function: impl FnMut(Node) -> Result<NewNode, Error>,
-    ) -> Result<Dag<NewNode, Edge>, Error> {
+    ) -> Result<Dag<NewNode, Edge>, Error>
+    where
+        NewNode: Eq,
+    {
         let (nodes, edges) = self.inner.into_inner().into_nodes_edges();
 
         let mut new = Dag::new();

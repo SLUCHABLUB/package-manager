@@ -19,7 +19,6 @@ use crate::hash;
 use crate::recipe::Build;
 use crate::stage;
 use anyhow::anyhow;
-use derive_more::Display;
 use fn_error_context::context;
 use itertools::Itertools;
 use petgraph::acyclic::AcyclicEdgeError;
@@ -28,11 +27,9 @@ use std::collections::BTreeSet;
 use std::ptr;
 use tracing::info;
 
-#[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, Display)]
+#[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
 enum DependencyKind {
-    #[display("runtime")]
     Runtime,
-    #[display("build")]
     Build,
 }
 
@@ -45,7 +42,7 @@ impl DependencyKind {
     }
 }
 
-#[derive(Debug)]
+#[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
 struct BuildDependency;
 
 #[derive(Debug)]
@@ -54,7 +51,7 @@ pub(crate) struct LockPlan {
     dependencies: Dag<&'static Recipe, DependencyKind>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq)]
 struct LockedRecipe {
     recipe: &'static Recipe,
     lock: DownloadLock,
@@ -66,7 +63,7 @@ pub(crate) struct HashPlan {
     dependencies: Dag<LockedRecipe, DependencyKind>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq)]
 struct HashedRecipe {
     recipe: &'static Recipe,
     lock: DownloadLock,
@@ -78,7 +75,7 @@ pub(crate) struct DownloadPlan {
     recipes: Dag<HashedRecipe, BuildDependency>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq)]
 struct DownloadedRecipe {
     recipe: &'static Recipe,
     source: Source,
