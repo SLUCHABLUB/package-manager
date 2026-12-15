@@ -34,6 +34,7 @@ use std::fmt::Display;
 use std::hash::Hash;
 use tracing::info;
 
+// TODO: Test parse errors.
 #[derive(Debug)]
 pub(crate) struct Recipe {
     name: Box<str>,

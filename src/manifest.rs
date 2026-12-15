@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::fmt::Display;
 use std::path::Path;
 
+// TODO: Test parse errors.
 #[derive(Debug)]
 pub(crate) struct Manifest {
     path: Box<HostPath>,
