@@ -325,6 +325,11 @@ mod test {
         assert_eq!(dag.inner.raw_edges().len(), edges, "edge count");
     }
 
+    #[track_caller]
+    fn assert_debug(dag: &dyn Debug, expected: &str) {
+        assert_eq!(format!("{dag:#?}\n"), expected);
+    }
+
     #[test]
     fn add_node() {
         let mut dag = Dag::<&str, &str>::new();
@@ -342,6 +347,15 @@ mod test {
 
     #[test]
     fn add_edge() {
+        let expected = indoc! {r#"
+            {
+                "cargo": {
+                    "runtime": "libc",
+                },
+                "libc": {},
+            }
+        "#};
+
         let mut dag = Dag::<&str, &str>::new();
 
         let cargo = dag.add_node("cargo");
@@ -353,7 +367,11 @@ mod test {
 
         assert_len(&dag, 2, 1);
 
+        assert_debug(&dag, expected);
+
         dag.add_edge(libc, cargo, "oh no").unwrap_err();
+
+        assert_debug(&dag, expected);
     }
 
     fn operations() -> Dag<&'static str, &'static str> {
@@ -382,10 +400,8 @@ mod test {
 
     #[test]
     fn debug() {
-        let operations = operations();
-
-        assert_eq!(
-            format!("{operations:#?}\n"),
+        assert_debug(
+            &operations(),
             indoc! {r#"
                 {
                     "*": {
@@ -410,9 +426,39 @@ mod test {
             .filter_map_edges(|edge| edge.ends_with("(or things get freaky)").then_some("freaky"));
 
         assert_len(&freaky, 5, 1);
+        assert_debug(
+            &freaky,
+            indoc! {r#"
+                {
+                    "*": {},
+                    "+": {},
+                    "-": {},
+                    "/": {
+                        "freaky": "*",
+                    },
+                    "^": {},
+                }
+            "#},
+        );
 
         let normal = operations().filter_map_edges(|edge| (edge.len() == 11).then_some("before"));
 
         assert_len(&normal, 5, 3);
+        assert_debug(
+            &normal,
+            indoc! {r#"
+                {
+                    "*": {
+                        "before": "+",
+                    },
+                    "+": {},
+                    "-": {},
+                    "/": {},
+                    "^": {
+                        "before": "/",
+                    },
+                }
+            "#},
+        );
     }
 }
