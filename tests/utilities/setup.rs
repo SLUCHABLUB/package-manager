@@ -1,3 +1,5 @@
+// TODO: Remove this module.
+
 #![allow(
     dead_code,
     reason = "cargo doesn't see that other modules use this one"

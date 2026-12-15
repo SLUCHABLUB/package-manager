@@ -10,10 +10,11 @@ use crate::utilities::command::run_command_in;
 use crate::utilities::command::set_environment;
 use crate::utilities::setup::setup_build;
 
-#[ignore = "TODO"]
-#[test]
-fn build_bat() {
-    let directories = setup_build("build_bat", "bat-manifest.toml");
+fn build(manifest_basename: &str) {
+    let directories = setup_build(
+        &format!("build_{manifest_basename}"),
+        &format!("{manifest_basename}-manifest.toml"),
+    );
 
     let mut command = create_command();
 
@@ -32,4 +33,15 @@ fn build_bat() {
     assert_success(&output);
     assert_no_error_logs(&output);
     assert_no_stdout(&output);
+}
+
+#[test]
+fn build_null() {
+    build("null");
+}
+
+#[ignore = "TODO"]
+#[test]
+fn build_bat() {
+    build("bat");
 }

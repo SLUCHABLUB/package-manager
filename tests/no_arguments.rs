@@ -13,4 +13,6 @@ fn no_arguments() {
     assert_failure(&output);
     assert_no_bad_logs(&output);
     assert_no_stdout(&output);
+
+    // TODO: Assert that we get "USAGE" printed to stderr.
 }
