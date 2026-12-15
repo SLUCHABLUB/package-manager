@@ -13,7 +13,7 @@ use crate::utilities::setup::setup_build;
 fn build(manifest_basename: &str) {
     let directories = setup_build(
         &format!("build_{manifest_basename}"),
-        &format!("{manifest_basename}-manifest.toml"),
+        &format!("{manifest_basename}.toml"),
     );
 
     let mut command = create_command();

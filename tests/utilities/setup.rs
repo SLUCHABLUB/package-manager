@@ -37,7 +37,7 @@ pub fn setup_build(directory: &str, manifest_name: &str) -> BuildDirectories {
     create_dir_all(&home).assert_ok();
 
     symlink(
-        assets.join(manifest_name),
+        assets.join("manifests").join(manifest_name),
         test_directory.join("manifest.toml"),
     )
     .assert_ok();
