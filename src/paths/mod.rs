@@ -19,8 +19,7 @@ pub(crate) use host::HostDirectories;
 pub(crate) use host::user_manifest_path;
 pub(crate) use target::TargetDirectories;
 
-// TODO: Change this to "home directory".
-const HOME_DETECTION_CONTEXT: &str = "detecting the host directories";
+const HOME_DETECTION_CONTEXT: &str = "detecting the home directory";
 
 static HOME: LazyLock<Option<Box<HostPath>>> = LazyLock::new(|| {
     let Some(buffer) = env::home_dir() else {
