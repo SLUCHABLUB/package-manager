@@ -79,10 +79,8 @@ fn main() -> ExitCode {
 }
 
 fn try_main() -> anyhow::Result<()> {
-    // TODO: Don't do try_parse here, just do parse.
-    //       Since tracing is not set up, nothing will be logged.
-    //       Even if tracing was set up, we don't want timestamps and shit for this.
-    let arguments = Arguments::try_parse()?;
+    // We don't want this to go though the logger since it'd just look silly.
+    let arguments = Arguments::parse();
 
     // TODO: Don't use try here, the error will be sent to the shadow realm since there is no logger.
     set_up_tracing()?;
