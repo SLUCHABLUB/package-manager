@@ -56,7 +56,6 @@ pub(crate) use version::Version;
 pub(crate) use version::VersionRequirement;
 
 use crate::build::Sandbox;
-use crate::result::log_error;
 use anyhow::anyhow;
 use arguments::Action;
 use arguments::Arguments;
@@ -68,23 +67,23 @@ use tracing_subscriber::EnvFilter;
 
 pub(crate) const PACKAGE_NAME: &str = env!("CARGO_PKG_NAME");
 
-fn main() -> ExitCode {
-    match try_main() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            log_error(error);
-            ExitCode::FAILURE
-        }
-    }
-}
-
-fn try_main() -> anyhow::Result<()> {
-    // We don't want this to go though the logger since it'd just look silly.
+fn main() -> anyhow::Result<ExitCode> {
+    // Using try_pars would nit give us styling.
     let arguments = Arguments::parse();
 
-    // TODO: Don't use try here, the error will be sent to the shadow realm since there is no logger.
     set_up_tracing()?;
 
+    let result = try_main(arguments).ok_or_log();
+
+    let exit_status = match result {
+        Some(()) => ExitCode::SUCCESS,
+        None => ExitCode::FAILURE,
+    };
+
+    Ok(exit_status)
+}
+
+fn try_main(arguments: Arguments) -> anyhow::Result<()> {
     install_cryptography()?;
 
     match arguments.action {

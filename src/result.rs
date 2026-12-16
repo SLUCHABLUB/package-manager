@@ -56,7 +56,7 @@ fn thread_error_to_error_message<'error>(error: &'error (dyn Any + Send + 'stati
 }
 
 #[inline]
-pub(crate) fn log_error(error: impl Into<anyhow::Error> + 'static) {
+fn log_error(error: impl Into<anyhow::Error> + 'static) {
     log_anyhow_error(&error.into());
 }
 
