@@ -84,8 +84,6 @@ fn build(manifest_basename: &str) {
 
     let output = run_command_in(command, &directories.test);
 
-    dbg!(&output);
-
     assert_success(&output);
     assert_no_error_logs(&output);
     assert_no_stdout(&output);

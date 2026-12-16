@@ -261,8 +261,6 @@ impl HashPlan {
 
         info!("generating recipe hashes");
 
-        // dbg!(&dependencies);
-
         let hashed_recipes = dependencies
             .recursive_map(|locked, dependencies| {
                 let hash = hash_recipe(&locked, dependencies);
