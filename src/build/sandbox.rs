@@ -11,6 +11,7 @@ use landlock::ABI;
 use landlock::Access as _;
 use landlock::AccessFs;
 use landlock::AccessNet;
+use landlock::BitFlags;
 use landlock::CompatLevel;
 use landlock::Compatible as _;
 use landlock::LandlockStatus;
@@ -22,6 +23,7 @@ use landlock::RulesetCreated;
 use landlock::RulesetCreatedAttr as _;
 use landlock::RulesetStatus;
 use serde::Deserialize;
+use std::path::Path;
 use tracing::info;
 use tracing::warn;
 
@@ -69,10 +71,7 @@ pub(super) fn landlock_current_thread<'dependencies>(
 
     ruleset = allow_reading_directory(ruleset, image)?;
 
-    ruleset = ruleset.add_rule(PathBeneath::new(
-        PathFd::new("/dev/null")?,
-        AccessFs::from_file(ABI),
-    ))?;
+    ruleset = allow_all_for_file(ruleset, "/dev/null")?;
 
     let status = ruleset.restrict_self()?;
 
@@ -121,16 +120,30 @@ pub(super) fn landlock_current_thread<'dependencies>(
     Ok(())
 }
 
+fn allow_all_for_file(
+    ruleset: RulesetCreated,
+    path: impl AsRef<Path>,
+) -> anyhow::Result<RulesetCreated> {
+    give_access(ruleset, path.as_ref(), AccessFs::from_file(ABI))
+}
+
 fn allow_reading_directory(
-    mut ruleset: RulesetCreated,
+    ruleset: RulesetCreated,
     directory: &HostPath,
 ) -> anyhow::Result<RulesetCreated> {
-    if !directory.exists() {
+    give_access(ruleset, directory, AccessFs::from_read(ABI))
+}
+
+fn give_access(
+    mut ruleset: RulesetCreated,
+    path: &Path,
+    access: BitFlags<AccessFs>,
+) -> anyhow::Result<RulesetCreated> {
+    if !path.exists() {
         return Ok(ruleset);
     }
 
-    let descriptor = PathFd::new(directory)?;
-    let access = AccessFs::from_read(ABI);
+    let descriptor = PathFd::new(path)?;
 
     let rule = PathBeneath::new(descriptor, access);
 
