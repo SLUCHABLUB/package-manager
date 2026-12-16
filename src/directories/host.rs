@@ -1,10 +1,29 @@
 use crate::HostPath;
 use crate::PACKAGE_NAME;
 use crate::TargetDirectories;
+use crate::directories::HOME_DETECTION_CONTEXT;
 use crate::directories::XDG_CACHE_HOME;
+use crate::directories::XDG_CONFIG_HOME;
 use crate::path::join_namespaced_path;
 use anyhow::Context;
+use once_cell::sync::Lazy as LazyLock;
 
+static USER_MANIFEST_PATH: LazyLock<Option<Box<HostPath>>> = LazyLock::new(|| {
+    Some(
+        XDG_CONFIG_HOME
+            .as_ref()?
+            .with_suffix(join_namespaced_path!("manifest.toml")),
+    )
+});
+
+pub(crate) fn user_manifest_path() -> anyhow::Result<&'static HostPath> {
+    USER_MANIFEST_PATH
+        .as_deref()
+        .context(HOME_DETECTION_CONTEXT)
+}
+
+// TODO: Maybe break out everything that isn't
+// TODO: Rename this to *Paths.
 // TODO: Make this opaque.
 #[derive(Debug)]
 pub(crate) struct HostDirectories {
@@ -32,18 +51,16 @@ impl HostDirectories {
         target: &TargetDirectories,
         installation_root: Box<HostPath>,
     ) -> anyhow::Result<HostDirectories> {
-        Self::new_inner(target, installation_root).context("detecting the host directories")
+        Self::new_inner(target, installation_root).context(HOME_DETECTION_CONTEXT)
     }
 
     fn new_inner(
         target: &TargetDirectories,
         installation_root: Box<HostPath>,
     ) -> Option<HostDirectories> {
-        // TODO: Don't use XDG_DATA_HOME,
-        // use a directory dependent on the target directories and installation root.
-
         let cache_directory = XDG_CACHE_HOME.as_ref()?;
 
+        // Data is relative to the install location.
         let data_directory = target.data().with_root(&installation_root);
 
         Some(HostDirectories {

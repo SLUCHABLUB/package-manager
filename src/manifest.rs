@@ -13,6 +13,7 @@ use fs_err::read_to_string;
 use itertools::Itertools as _;
 use serde::Deserialize;
 use serde::Serialize;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt::Display;
 use std::path::Path;
@@ -20,7 +21,7 @@ use std::path::Path;
 // TODO: Test parse errors.
 #[derive(Debug)]
 pub(crate) struct Manifest {
-    path: Box<HostPath>,
+    path: Cow<'static, HostPath>,
     parent_directory: Box<HostPath>,
 
     data: ManifestData,
@@ -36,8 +37,8 @@ struct ManifestData {
 }
 
 impl Manifest {
-    pub(crate) fn read_from(path: Box<HostPath>) -> anyhow::Result<Manifest> {
-        let manifest = read_to_string(&path)?;
+    pub(crate) fn read_from(path: Cow<'static, HostPath>) -> anyhow::Result<Manifest> {
+        let manifest = read_to_string(path.as_ref())?;
         let data: ManifestData = toml::from_str(&manifest)?;
 
         let parent_directory = path

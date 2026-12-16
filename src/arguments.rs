@@ -10,9 +10,10 @@ pub(crate) struct Arguments {
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum Action {
     Update {
-        // TODO: Allow the use to specify multiple.
+        // TODO: Make this a group --manifest then --system then --all then
         #[arg(long)]
-        manifest: Box<Path>,
+        manifest: Option<Box<Path>>,
+
         #[arg(long, default_value = "/")]
         root: Box<Path>,
 

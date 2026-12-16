@@ -87,6 +87,16 @@ impl Display for AbsolutePath {
     }
 }
 
+impl ToOwned for AbsolutePath {
+    type Owned = Box<AbsolutePath>;
+
+    fn to_owned(&self) -> Self::Owned {
+        let AbsolutePath(path) = self;
+
+        AbsolutePath::new_boxed_unchecked(Box::from(path))
+    }
+}
+
 #[derive(Eq, PartialEq, Ord, PartialOrd, Debug, Serialize)]
 #[repr(transparent)]
 #[serde(transparent)]
@@ -157,6 +167,16 @@ impl Display for HostPath {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let HostPath(path) = self;
         write!(f, "{path}")
+    }
+}
+
+impl ToOwned for HostPath {
+    type Owned = Box<HostPath>;
+
+    fn to_owned(&self) -> Self::Owned {
+        let HostPath(path) = self;
+
+        HostPath::from_absolute_boxed(path.to_owned())
     }
 }
 

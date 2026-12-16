@@ -56,10 +56,12 @@ pub(crate) use version::Version;
 pub(crate) use version::VersionRequirement;
 
 use crate::build::Sandbox;
+use crate::directories::user_manifest_path;
 use anyhow::anyhow;
 use arguments::Action;
 use arguments::Arguments;
 use clap::Parser as _;
+use std::borrow::Cow;
 use std::io::stderr;
 use std::process::ExitCode;
 use tracing::level_filters::LevelFilter;
@@ -88,14 +90,19 @@ fn try_main(arguments: Arguments) -> anyhow::Result<()> {
 
     match arguments.action {
         Action::Update {
-            manifest: relative_manifest_path,
+            manifest,
             root,
             sandbox,
         } => {
-            let absolute_manifest_path = HostPath::from_cwd_relative(&relative_manifest_path)?;
-            let root = HostPath::from_cwd_relative(&root)?;
+            // TODO: Put this in a function.
+            let manifest = match manifest {
+                Some(manifest) => Cow::Owned(HostPath::from_cwd_relative(&manifest)?),
+                None => Cow::Borrowed(user_manifest_path()?),
+            };
 
-            update(absolute_manifest_path, root, sandbox)?;
+            let installation_root = HostPath::from_cwd_relative(&root)?;
+
+            update(manifest, installation_root, sandbox)?;
         }
     }
 
@@ -129,12 +136,13 @@ fn install_cryptography() -> anyhow::Result<()> {
         .map_err(|_provider| anyhow!("failed to set the rustls cryptography provider"))
 }
 
+// TODO: Fix these parameters.
 fn update(
-    manifest_path: Box<HostPath>,
+    manifest: Cow<'static, HostPath>,
     installation_root: Box<HostPath>,
     sandbox: Sandbox,
 ) -> anyhow::Result<()> {
-    let manifest = Manifest::read_from(manifest_path)?;
+    let manifest = Manifest::read_from(manifest)?;
 
     let target_directories = manifest.target_directories()?;
 

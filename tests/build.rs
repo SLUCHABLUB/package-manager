@@ -75,16 +75,6 @@ fn build(manifest_basename: &str) {
 
     command.arg("update");
 
-    // TODO: Remove this.
-    command.args([
-        "--manifest",
-        directories
-            .home
-            .join(".config/package-manager/manifest.toml")
-            .to_str()
-            .unwrap(),
-    ]);
-
     command.arg("--root").arg(&directories.system_image);
 
     // TODO: Don't force landlock here.

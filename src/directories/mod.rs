@@ -16,7 +16,10 @@ use tracing::error;
 use tracing::warn;
 
 pub(crate) use host::HostDirectories;
+pub(crate) use host::user_manifest_path;
 pub(crate) use target::TargetDirectories;
+
+const HOME_DETECTION_CONTEXT: &str = "detecting the host directories";
 
 static HOME: LazyLock<Option<Box<HostPath>>> = LazyLock::new(|| {
     let Some(buffer) = env::home_dir() else {
