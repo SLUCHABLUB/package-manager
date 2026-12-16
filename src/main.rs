@@ -56,12 +56,11 @@ pub(crate) use version::Version;
 pub(crate) use version::VersionRequirement;
 
 use crate::build::Sandbox;
-use crate::paths::user_manifest_path;
+use crate::paths::ArgumentPaths;
 use anyhow::anyhow;
 use arguments::Action;
 use arguments::Arguments;
 use clap::Parser as _;
-use std::borrow::Cow;
 use std::io::stderr;
 use std::process::ExitCode;
 use tracing::level_filters::LevelFilter;
@@ -94,15 +93,12 @@ fn try_main(arguments: Arguments) -> anyhow::Result<()> {
             root,
             sandbox,
         } => {
-            // TODO: Put this in a function.
-            let manifest = match manifest {
-                Some(manifest) => Cow::Owned(HostPath::from_cwd_relative(&manifest)?),
-                None => Cow::Borrowed(user_manifest_path()?),
-            };
+            let paths = ArgumentPaths::builder()
+                .manifest(manifest)?
+                .installation_root(&root)?
+                .build();
 
-            let installation_root = HostPath::from_cwd_relative(&root)?;
-
-            update(manifest, installation_root, sandbox)?;
+            update(paths, sandbox)?;
         }
     }
 
@@ -137,16 +133,12 @@ fn install_cryptography() -> anyhow::Result<()> {
 }
 
 // TODO: Fix these parameters.
-fn update(
-    manifest: Cow<'static, HostPath>,
-    installation_root: Box<HostPath>,
-    sandbox: Sandbox,
-) -> anyhow::Result<()> {
-    let manifest = Manifest::read_from(manifest)?;
+fn update(paths: ArgumentPaths, sandbox: Sandbox) -> anyhow::Result<()> {
+    let manifest = Manifest::read_from(paths.manifest)?;
 
     let target_directories = manifest.target_directories()?;
 
-    let host_directories = HostDirectories::new(&target_directories, installation_root)?;
+    let host_directories = HostDirectories::new(&target_directories, paths.installation_root)?;
 
     let recipes = leak(manifest.create_recipe_store()?);
 

@@ -3,6 +3,7 @@
     reason = "the try api in std is unstable"
 )]
 
+mod argument;
 mod host;
 mod target;
 
@@ -15,6 +16,7 @@ use std::path::PathBuf;
 use tracing::error;
 use tracing::warn;
 
+pub(crate) use argument::ArgumentPaths;
 pub(crate) use host::HostDirectories;
 pub(crate) use host::user_manifest_path;
 pub(crate) use target::TargetDirectories;
