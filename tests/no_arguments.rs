@@ -5,6 +5,7 @@ use crate::utilities::assert::assert_no_bad_logs;
 use crate::utilities::assert::assert_no_stdout;
 use crate::utilities::command::create_command;
 use crate::utilities::command::run_command;
+use bstr::ByteSlice as _;
 
 #[test]
 fn no_arguments() {
@@ -14,5 +15,5 @@ fn no_arguments() {
     assert_no_bad_logs(&output);
     assert_no_stdout(&output);
 
-    // TODO: Assert that we get "USAGE" printed to stderr.
+    assert!(output.stderr.contains_str("Usage:"));
 }
