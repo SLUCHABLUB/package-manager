@@ -1,0 +1,5 @@
+install_location = "/usr"
+recipe_directories = ["recipes"]
+
+[packages]
+empty = "any"

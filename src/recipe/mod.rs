@@ -124,6 +124,7 @@ impl Ord for Recipe {
     }
 }
 
+// TODO: Print all recipe resolution as info logs and then just print the recipe names here.
 impl Display for Recipe {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "the `{}` recipe at `{}`", self.name, self.path)

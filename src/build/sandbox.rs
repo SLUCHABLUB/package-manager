@@ -18,6 +18,7 @@ use landlock::PathBeneath;
 use landlock::PathFd;
 use landlock::Ruleset;
 use landlock::RulesetAttr as _;
+use landlock::RulesetCreated;
 use landlock::RulesetCreatedAttr as _;
 use landlock::RulesetStatus;
 use serde::Deserialize;
@@ -32,6 +33,10 @@ pub(crate) enum Sandbox {
     Landlock,
 }
 
+// TODO: We could parameterise this.
+// This should be the latest landlock API.
+const ABI: ABI = ABI::V9;
+
 #[context("enabling landlock")]
 pub(super) fn landlock_current_thread<'dependencies>(
     build_root: BuildRoot,
@@ -39,10 +44,6 @@ pub(super) fn landlock_current_thread<'dependencies>(
     dependencies: impl IntoIterator<Item = &'dependencies Image>,
     image: &HostPath,
 ) -> anyhow::Result<()> {
-    // TODO: We could parameterise this.
-    // This should be the latest landlock API.
-    const ABI: ABI = ABI::V9;
-
     // TODO: Take this a a parameter.
     let compatibility = CompatLevel::HardRequirement;
 
@@ -56,29 +57,17 @@ pub(super) fn landlock_current_thread<'dependencies>(
         .create()?;
 
     let BuildRoot(build_root) = build_root;
-    ruleset = ruleset.add_rule(PathBeneath::new(
-        PathFd::new(build_root)?,
-        AccessFs::from_read(ABI),
-    ))?;
+    ruleset = allow_reading_directory(ruleset, &build_root)?;
 
     let BuildWorkingDirectory(working_directory) = working_directory;
-    ruleset = ruleset.add_rule(PathBeneath::new(
-        PathFd::new(working_directory)?,
-        AccessFs::from_all(ABI),
-    ))?;
+    ruleset = allow_reading_directory(ruleset, working_directory)?;
 
     for image in dependencies {
         let Image(path) = image;
-        ruleset = ruleset.add_rule(PathBeneath::new(
-            PathFd::new(path)?,
-            AccessFs::from_read(ABI),
-        ))?;
+        ruleset = allow_reading_directory(ruleset, path)?;
     }
 
-    ruleset = ruleset.add_rule(PathBeneath::new(
-        PathFd::new(image)?,
-        AccessFs::from_all(ABI),
-    ))?;
+    ruleset = allow_reading_directory(ruleset, image)?;
 
     ruleset = ruleset.add_rule(PathBeneath::new(
         PathFd::new("/dev/null")?,
@@ -130,4 +119,22 @@ pub(super) fn landlock_current_thread<'dependencies>(
     debug_assert!(!status.all_threads, "only this thread should be landlocked");
 
     Ok(())
+}
+
+fn allow_reading_directory(
+    mut ruleset: RulesetCreated,
+    directory: &HostPath,
+) -> anyhow::Result<RulesetCreated> {
+    if !directory.exists() {
+        return Ok(ruleset);
+    }
+
+    let descriptor = PathFd::new(directory)?;
+    let access = AccessFs::from_read(ABI);
+
+    let rule = PathBeneath::new(descriptor, access);
+
+    ruleset = ruleset.add_rule(rule)?;
+
+    Ok(ruleset)
 }

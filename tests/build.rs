@@ -92,8 +92,13 @@ fn build(manifest_basename: &str) {
 }
 
 #[test]
-fn build_null() {
-    build("null");
+fn build_empty_manifest() {
+    build("empty_manifest");
+}
+
+#[test]
+fn build_empty_recipe() {
+    build("empty_recipe");
 }
 
 #[ignore = "TODO"]
