@@ -1,10 +1,10 @@
 use crate::HostPath;
 use crate::PACKAGE_NAME;
 use crate::TargetDirectories;
-use crate::directories::HOME_DETECTION_CONTEXT;
-use crate::directories::XDG_CACHE_HOME;
-use crate::directories::XDG_CONFIG_HOME;
 use crate::path::join_namespaced_path;
+use crate::paths::HOME_DETECTION_CONTEXT;
+use crate::paths::XDG_CACHE_HOME;
+use crate::paths::XDG_CONFIG_HOME;
 use anyhow::Context;
 use once_cell::sync::Lazy as LazyLock;
 
