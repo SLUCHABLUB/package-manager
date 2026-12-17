@@ -1,5 +1,5 @@
-use crate::HostDirectories;
 use crate::HostPath;
+use crate::HostPaths;
 use crate::Image;
 use crate::PACKAGE_NAME;
 use crate::Recipe;
@@ -74,7 +74,7 @@ impl SystemLedger {
 
     pub(crate) fn read_from_host(
         target: &TargetDirectories,
-        host: &HostDirectories,
+        host: &HostPaths,
     ) -> anyhow::Result<SystemLedger> {
         let mut ledger = SystemLedger::new(target);
 

@@ -1,7 +1,7 @@
 mod lock;
 
-use crate::HostDirectories;
 use crate::HostPath;
+use crate::HostPaths;
 use crate::PACKAGE_NAME;
 use crate::ResultExtension;
 use crate::SystemLedger;
@@ -30,7 +30,7 @@ const BACKUP_EXTENSION: &str = concat!(PACKAGE_NAME, '-', "backup");
 // TODO: Take an installation method parameter.
 pub(crate) fn install(
     ledger: SystemLedger,
-    host: &HostDirectories,
+    host: &HostPaths,
     target: &TargetDirectories,
 ) -> anyhow::Result<()> {
     let lock = lock(host)?;
@@ -166,7 +166,7 @@ struct Journal {
 }
 
 impl Journal {
-    fn open(host: &HostDirectories) -> anyhow::Result<Journal> {
+    fn open(host: &HostPaths) -> anyhow::Result<Journal> {
         // TODO: Handle the case where the file exists (recover the installation).
 
         let directory = File::open(&*host.journal_directory)?;
@@ -182,7 +182,7 @@ impl Journal {
     fn from_ledgers(
         ledger: SystemLedger,
         old_ledger: &SystemLedger,
-        host: &HostDirectories,
+        host: &HostPaths,
     ) -> anyhow::Result<Self> {
         // TODO: Handle the case where the file exists (recover the installation).
 
@@ -223,7 +223,7 @@ impl Journal {
     }
 
     #[context("removing the journal")]
-    fn remove_from_system(self, host: &HostDirectories) -> anyhow::Result<Vec<InstallOperation>> {
+    fn remove_from_system(self, host: &HostPaths) -> anyhow::Result<Vec<InstallOperation>> {
         // Close the file.
         drop(self.file);
 
@@ -239,7 +239,7 @@ impl Journal {
     }
 }
 
-fn create_temporary_files(journal: &Journal, host: &HostDirectories) -> anyhow::Result<()> {
+fn create_temporary_files(journal: &Journal, host: &HostPaths) -> anyhow::Result<()> {
     for operation in &journal.operations {
         let staged = operation.file.with_root(&host.staging);
         let destination = operation.temporary.with_root(&host.installation_root);
@@ -255,7 +255,7 @@ fn create_temporary_files(journal: &Journal, host: &HostDirectories) -> anyhow::
     Ok(())
 }
 
-fn create_backups(journal: &Journal, host: &HostDirectories) -> anyhow::Result<()> {
+fn create_backups(journal: &Journal, host: &HostPaths) -> anyhow::Result<()> {
     for operation in &journal.operations {
         let old = operation.file.with_root(&host.installation_root);
         let destination = match &operation.backup {
@@ -270,7 +270,7 @@ fn create_backups(journal: &Journal, host: &HostDirectories) -> anyhow::Result<(
 }
 
 /// Moves the temporary files into their final install locations.
-fn switch_to_temporary_files(journal: &Journal, host: &HostDirectories) -> anyhow::Result<()> {
+fn switch_to_temporary_files(journal: &Journal, host: &HostPaths) -> anyhow::Result<()> {
     for operation in &journal.operations {
         let temporary = operation.temporary.with_root(&host.installation_root);
         let destination = operation.file.with_root(&host.installation_root);
@@ -282,7 +282,7 @@ fn switch_to_temporary_files(journal: &Journal, host: &HostDirectories) -> anyho
     Ok(())
 }
 
-fn remove_backups(operations: &[InstallOperation], host: &HostDirectories) {
+fn remove_backups(operations: &[InstallOperation], host: &HostPaths) {
     for operation in operations {
         let backup = match &operation.backup {
             Some(path) => path.with_root(&host.installation_root),

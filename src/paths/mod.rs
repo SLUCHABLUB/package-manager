@@ -17,7 +17,7 @@ use tracing::error;
 use tracing::warn;
 
 pub(crate) use argument::ArgumentPaths;
-pub(crate) use host::HostDirectories;
+pub(crate) use host::HostPaths;
 pub(crate) use host::user_manifest_path;
 pub(crate) use target::TargetDirectories;
 

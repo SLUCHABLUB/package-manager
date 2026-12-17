@@ -5,8 +5,8 @@ pub(crate) use sandbox::Sandbox;
 
 use crate::BuildRoot;
 use crate::BuildWorkingDirectory;
-use crate::HostDirectories;
 use crate::HostPath;
+use crate::HostPaths;
 use crate::Image;
 use crate::Recipe;
 use crate::Source;
@@ -35,7 +35,7 @@ pub(crate) fn build<'dependencies, Items>(
     dependencies: Items,
     sandbox: Sandbox,
     target_directories: &TargetDirectories,
-    host: &HostDirectories,
+    host: &HostPaths,
 ) -> anyhow::Result<Image>
 where
     Items: IntoIterator<Item = &'dependencies Image> + Clone + Send,

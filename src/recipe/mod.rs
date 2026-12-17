@@ -18,8 +18,8 @@ pub(crate) use install::Install;
 pub(crate) use install::NamespacedTargetPath;
 pub(crate) use install::ResolvedFileTransfer;
 
-use crate::HostDirectories;
 use crate::HostPath;
+use crate::HostPaths;
 use crate::Version;
 use crate::VersionRequirement;
 use anyhow::Context;
@@ -90,7 +90,7 @@ impl Recipe {
     }
 
     #[context("locking {self}")]
-    pub(crate) fn lock(&self, host: &HostDirectories) -> anyhow::Result<DownloadLock> {
+    pub(crate) fn lock(&self, host: &HostPaths) -> anyhow::Result<DownloadLock> {
         info!("locking {self}");
         self.data.download.lock(host, &self.data.version)
     }

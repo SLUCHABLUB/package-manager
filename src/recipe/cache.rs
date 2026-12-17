@@ -1,6 +1,6 @@
 use crate::DownloadLock;
-use crate::HostDirectories;
 use crate::HostPath;
+use crate::HostPaths;
 use crate::Recipe;
 use crate::hash;
 use anyhow::Context as _;
@@ -20,7 +20,7 @@ use url::Url;
 
 pub(crate) fn find_cached_download_lock_or_create(
     recipe: &Recipe,
-    host: &HostDirectories,
+    host: &HostPaths,
 ) -> anyhow::Result<DownloadLock> {
     create_dir_all(&host.download_locks)?;
 
@@ -44,7 +44,7 @@ pub(crate) fn find_cached_download_lock_or_create(
 
 pub(super) fn find_cached_repository_or_initialise(
     url: &Url,
-    host: &HostDirectories,
+    host: &HostPaths,
 ) -> anyhow::Result<ThreadSafeRepository> {
     let path = host.repositories.with_suffix(encode_url(url));
 
@@ -65,7 +65,7 @@ pub(crate) struct Source(pub Box<HostPath>);
 impl Source {
     pub(crate) fn find_cached(
         download_lock: &DownloadLock,
-        host: &HostDirectories,
+        host: &HostPaths,
     ) -> anyhow::Result<Result<Source, Box<HostPath>>> {
         let path = match download_lock {
             DownloadLock::None => host.sources.with_suffix("none"),
@@ -125,10 +125,7 @@ impl BuildRoot {
 pub(crate) struct BuildWorkingDirectory(pub Box<HostPath>);
 
 impl BuildWorkingDirectory {
-    pub(crate) fn new(
-        recipe: &Recipe,
-        host: &HostDirectories,
-    ) -> anyhow::Result<BuildWorkingDirectory> {
+    pub(crate) fn new(recipe: &Recipe, host: &HostPaths) -> anyhow::Result<BuildWorkingDirectory> {
         // TODO: Base this on the recipe hash.
         let path = host.working.with_suffix(recipe.name());
 
@@ -145,7 +142,7 @@ pub(crate) struct Image(pub Box<HostPath>);
 impl Image {
     pub(crate) fn find_cached(
         recipe: &Recipe,
-        host: &HostDirectories,
+        host: &HostPaths,
     ) -> anyhow::Result<Result<Image, Box<HostPath>>> {
         // TODO: Base this on the recipe hash.
         let path = host.images.with_suffix(recipe.name());

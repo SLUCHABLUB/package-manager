@@ -34,7 +34,7 @@ pub(crate) use manifest::Manifest;
 pub(crate) use path::HostPath;
 pub(crate) use path::RelativePath;
 pub(crate) use path::TargetPath;
-pub(crate) use paths::HostDirectories;
+pub(crate) use paths::HostPaths;
 pub(crate) use paths::TargetDirectories;
 pub(crate) use plan::LockPlan;
 pub(crate) use recipe::BuildRoot;
@@ -138,7 +138,7 @@ fn update(paths: ArgumentPaths, sandbox: Sandbox) -> anyhow::Result<()> {
 
     let target_directories = manifest.target_directories()?;
 
-    let host_directories = HostDirectories::new(&target_directories, paths.installation_root)?;
+    let host_directories = HostPaths::new(&target_directories, paths.installation_root)?;
 
     let recipes = leak(manifest.create_recipe_store()?);
 

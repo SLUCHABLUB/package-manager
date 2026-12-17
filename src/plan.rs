@@ -1,7 +1,7 @@
 use crate::Dag;
 use crate::Dependencies;
 use crate::DownloadLock;
-use crate::HostDirectories;
+use crate::HostPaths;
 use crate::Image;
 use crate::ImageLedger;
 use crate::Recipe;
@@ -202,7 +202,7 @@ impl LockPlan {
             .find(|(_, node)| ptr::eq(*node, recipe))
     }
 
-    pub(crate) fn lock(self, host: &HostDirectories) -> anyhow::Result<HashPlan> {
+    pub(crate) fn lock(self, host: &HostPaths) -> anyhow::Result<HashPlan> {
         let LockPlan { dependencies } = self;
 
         info!("generating recipe download locks");
@@ -289,7 +289,7 @@ fn hash_recipe<'recipes>(
 }
 
 impl DownloadPlan {
-    pub(crate) fn download(self, host: &HostDirectories) -> anyhow::Result<BuildPlan> {
+    pub(crate) fn download(self, host: &HostPaths) -> anyhow::Result<BuildPlan> {
         let locked_recipes = self.recipes;
 
         info!("downloading the recipe sources");
@@ -318,7 +318,7 @@ impl BuildPlan {
         self,
         sandbox: Sandbox,
         target: &TargetDirectories,
-        host: &HostDirectories,
+        host: &HostPaths,
     ) -> anyhow::Result<CheckPlan> {
         let downloaded_recipes = self.recipes;
 
@@ -385,7 +385,7 @@ impl CheckPlan {
 impl StagePlan {
     pub(crate) fn stage(
         self,
-        host: &HostDirectories,
+        host: &HostPaths,
         target: &TargetDirectories,
     ) -> anyhow::Result<SystemLedger> {
         let mut ledger = stage(

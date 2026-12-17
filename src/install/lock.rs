@@ -1,4 +1,4 @@
-use crate::HostDirectories;
+use crate::HostPaths;
 use crate::ResultExtension;
 use crate::result::convert_result;
 use fn_error_context::context;
@@ -15,7 +15,7 @@ use std::process;
 use tracing::warn;
 
 #[context("acquiring the file system lock")]
-pub(super) fn lock(directories: &HostDirectories) -> anyhow::Result<File> {
+pub(super) fn lock(directories: &HostPaths) -> anyhow::Result<File> {
     let file_path = &*directories.lock_file;
 
     let lock = LockFile::for_this_process();

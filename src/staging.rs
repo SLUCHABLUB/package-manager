@@ -1,4 +1,4 @@
-use crate::HostDirectories;
+use crate::HostPaths;
 use crate::Image;
 use crate::ImageLedger;
 use crate::Recipe;
@@ -13,7 +13,7 @@ use tracing::info;
 
 pub(crate) fn stage(
     packages: impl IntoIterator<Item = (&'static Recipe, Image, ImageLedger)>,
-    host: &HostDirectories,
+    host: &HostPaths,
     target_directories: &TargetDirectories,
 ) -> anyhow::Result<SystemLedger> {
     info!("staging the packages");
@@ -44,7 +44,7 @@ fn stage_single(
     recipe: &Recipe,
     image: Image,
     image_ledger: ImageLedger,
-    host: &HostDirectories,
+    host: &HostPaths,
     system_ledger: &mut SystemLedger,
 ) -> anyhow::Result<()> {
     info!("staging {recipe}");

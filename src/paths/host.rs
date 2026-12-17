@@ -23,10 +23,9 @@ pub(crate) fn user_manifest_path() -> anyhow::Result<&'static HostPath> {
 }
 
 // TODO: Maybe break out everything that isn't
-// TODO: Rename this to *Paths.
 // TODO: Make this opaque.
 #[derive(Debug)]
-pub(crate) struct HostDirectories {
+pub(crate) struct HostPaths {
     pub(crate) download_locks: Box<HostPath>,
     pub(crate) repositories: Box<HostPath>,
     pub(crate) sources: Box<HostPath>,
@@ -46,24 +45,24 @@ pub(crate) struct HostDirectories {
     pub(crate) installation_root: Box<HostPath>,
 }
 
-impl HostDirectories {
+impl HostPaths {
     pub(crate) fn new(
         target: &TargetDirectories,
         installation_root: Box<HostPath>,
-    ) -> anyhow::Result<HostDirectories> {
+    ) -> anyhow::Result<HostPaths> {
         Self::new_inner(target, installation_root).context(HOME_DETECTION_CONTEXT)
     }
 
     fn new_inner(
         target: &TargetDirectories,
         installation_root: Box<HostPath>,
-    ) -> Option<HostDirectories> {
+    ) -> Option<HostPaths> {
         let cache_directory = XDG_CACHE_HOME.as_ref()?;
 
         // Data is relative to the install location.
         let data_directory = target.data().with_root(&installation_root);
 
-        Some(HostDirectories {
+        Some(HostPaths {
             download_locks: cache_directory.with_suffix(join_namespaced_path!("download-locks")),
             repositories: cache_directory.with_suffix(join_namespaced_path!("repositories")),
             sources: cache_directory.with_suffix(join_namespaced_path!("sources")),

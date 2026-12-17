@@ -1,5 +1,5 @@
-use crate::HostDirectories;
 use crate::HostPath;
+use crate::HostPaths;
 use crate::IndexedFile;
 use crate::Version;
 use crate::detect_tarball_compression;
@@ -38,11 +38,7 @@ pub(crate) enum Download {
 }
 
 impl Download {
-    pub(crate) fn lock(
-        &self,
-        host: &HostDirectories,
-        version: &Version,
-    ) -> anyhow::Result<DownloadLock> {
+    pub(crate) fn lock(&self, host: &HostPaths, version: &Version) -> anyhow::Result<DownloadLock> {
         Ok(match self {
             Download::None => DownloadLock::None,
             Download::SingleFile { url } => {
@@ -146,10 +142,7 @@ pub(crate) enum DownloadLock {
 }
 
 impl DownloadLock {
-    pub(crate) fn read_from(
-        path: &HostPath,
-        host: &HostDirectories,
-    ) -> anyhow::Result<DownloadLock> {
+    pub(crate) fn read_from(path: &HostPath, host: &HostPaths) -> anyhow::Result<DownloadLock> {
         #[derive(Deserialize)]
         #[serde(rename_all = "snake_case")]
         enum DownloadLockSerial {

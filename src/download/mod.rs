@@ -8,8 +8,8 @@ use fn_error_context::context;
 use git::download_git;
 use tar::download_tarball;
 
-use crate::HostDirectories;
 use crate::HostPath;
+use crate::HostPaths;
 use crate::Source;
 use anyhow::Context as _;
 use bytes::Bytes;
@@ -28,7 +28,7 @@ use url::Url;
 pub(crate) fn download(
     recipe: &Recipe,
     download_lock: &DownloadLock,
-    host: &HostDirectories,
+    host: &HostPaths,
 ) -> anyhow::Result<Source> {
     let source_directory = match Source::find_cached(download_lock, host)? {
         Ok(cached) => return Ok(cached),
