@@ -1,5 +1,0 @@
-install_location = "/usr"
-recipe_directories = ["recipes"]
-
-[packages]
-bat = "any"

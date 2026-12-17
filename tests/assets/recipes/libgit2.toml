@@ -1,8 +1,0 @@
-version = "1.9.6"
-
-[download.github]
-repository = "libgit2/libgit2"
-
-[build]
-# TODO: CMake.
-system = "none"
