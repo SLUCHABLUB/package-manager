@@ -1,8 +1,3 @@
-#![allow(
-    dead_code,
-    reason = "cargo doesn't see that other modules use this one"
-)]
-
 use crate::utilities::assert::ResultExtension;
 use std::env;
 use std::io;

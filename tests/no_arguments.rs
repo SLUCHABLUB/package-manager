@@ -1,4 +1,4 @@
-mod utilities;
+pub mod utilities;
 
 use crate::utilities::assert::assert_failure;
 use crate::utilities::assert::assert_no_bad_logs;
