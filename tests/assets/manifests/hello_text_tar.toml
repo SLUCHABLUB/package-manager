@@ -2,4 +2,4 @@ install_location = "/usr"
 recipe_directories = ["recipes"]
 
 [packages]
-"hello.txt" = "any"
+"hello.txt.tar" = "any"

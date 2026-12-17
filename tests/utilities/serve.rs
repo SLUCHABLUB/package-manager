@@ -18,7 +18,7 @@ fn tar_fixture(path: &Path) -> Vec<u8> {
 
 const TEST_SERVER_PORT: u16 = 1337;
 
-pub fn serve_fixture(fixture: &str) {
+pub fn serve_tared_fixture(fixture: &str) {
     let project_directory = Path::new(PROJECT_DIRECTORY);
 
     let fixture = project_directory

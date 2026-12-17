@@ -1,7 +1,7 @@
 // TODO: We should set up some better testing fixtures
 
 use crate::utilities::build::build;
-use crate::utilities::serve::serve_fixture;
+use crate::utilities::serve::serve_tared_fixture;
 
 pub mod utilities;
 
@@ -19,9 +19,9 @@ fn build_empty_recipe() {
 
 #[test]
 fn build_hello_text() {
-    serve_fixture("hello_text");
+    serve_tared_fixture("hello_text");
 
-    build("hello_text");
+    build("hello_text_tar");
 }
 
 #[ignore = "TODO"]
