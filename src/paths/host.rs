@@ -32,7 +32,6 @@ pub(crate) struct HostPaths {
     pub(crate) working: Box<HostPath>,
     pub(crate) images: Box<HostPath>,
 
-    // TODO: This should depend on the install location/installation root.
     // TODO: Use RAII for this.
     pub(crate) staging: Box<HostPath>,
 
