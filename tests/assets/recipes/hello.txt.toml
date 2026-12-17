@@ -5,6 +5,7 @@ build.system = "none"
 [download.single_file]
 url = "http:localhost:30000/hello.txt"
 
-[[copy]]
+# TODO: Enable unknown field rejection in the tests.
+[[install.copy]]
 from = "hello.txt"
 to.data = "hello.txt"

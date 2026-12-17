@@ -6,6 +6,6 @@ build.system = "none"
 url = "http:localhost:30001"
 compression = "none"
 
-[[copy]]
+[[install.copy]]
 from = "hello.txt"
 to.data = "hello.txt"
