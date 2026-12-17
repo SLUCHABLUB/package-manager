@@ -170,14 +170,7 @@ impl LockPlan {
             recipes,
         )?;
 
-        // TODO: Don't debug print here.
-        info!(
-            "added {recipe} and it's deps: {:#?}",
-            self.dependencies
-                .indexed_nodes()
-                .map(|(_, node)| node.name())
-                .collect_vec()
-        );
+        info!("added {recipe}");
 
         Ok((index, recipe))
     }
