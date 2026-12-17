@@ -7,16 +7,24 @@ use crate::utilities::assert::assert_success;
 use crate::utilities::command::create_command;
 use crate::utilities::command::run_command_in;
 use crate::utilities::command::set_environment;
+use crate::utilities::ls::DirectoryLayoutDump;
+use crate::utilities::ls::dump_directory_layout;
 use fs_err::create_dir_all;
 use fs_err::os::unix;
+use fs_err::read_dir;
+use fs_err::remove_dir_all;
+use fs_err::remove_file;
 use std::fs;
+use std::fs::remove_dir;
+use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+use walkdir::WalkDir;
 
 fn make_directory_empty(directory: &Path) {
-    if directory.exists() {
-        fs::remove_dir_all(directory).assert_ok();
-    }
+    fs::remove_dir_all(directory)
+        .or_else(suppress_not_found)
+        .assert_ok();
     fs::create_dir_all(directory).assert_ok();
 }
 
@@ -64,7 +72,7 @@ fn set_up_build_directories(manifest_basename: &str) -> BuildDirectories {
     }
 }
 
-pub fn build(manifest_basename: &str) {
+pub fn build(manifest_basename: &str) -> DirectoryLayoutDump {
     let directories = set_up_build_directories(manifest_basename);
 
     let mut command = create_command();
@@ -83,4 +91,60 @@ pub fn build(manifest_basename: &str) {
     assert_success(&output);
     assert_no_error_logs(&output);
     assert_no_stdout(&output);
+
+    // TODO: Allow specifying staging / ledger / &c. location.
+    clean_up_system_image(&directories.system_image);
+
+    dump_directory_layout(&directories.system_image)
+}
+
+fn clean_up_system_image(image: &Path) {
+    // TODO: Support non `/usr` install locations
+    let package_manager = image.join("usr/share/package-manager");
+
+    remove_file(package_manager.join("ledger.toml"))
+        .or_else(suppress_not_found)
+        .assert_ok();
+    remove_file(package_manager.join("install-lock.toml"))
+        .or_else(suppress_not_found)
+        .assert_ok();
+    remove_dir_all(package_manager.join("staging"))
+        .or_else(suppress_not_found)
+        .assert_ok();
+
+    // TODO: Figure out how to handle empty directories in the main binary.
+
+    while let Some(directory) = find_empty_directory(image) {
+        remove_dir(directory).assert_ok();
+    }
+}
+
+fn suppress_not_found(error: io::Error) -> io::Result<()> {
+    if error.kind() == io::ErrorKind::NotFound {
+        Ok(())
+    } else {
+        Err(error)
+    }
+}
+
+fn find_empty_directory(directory: &Path) -> Option<PathBuf> {
+    for entry in WalkDir::new(directory) {
+        let entry = entry.ok()?;
+
+        if entry.relative_path().is_empty() {
+            continue;
+        }
+
+        if !entry.file_type().is_dir() {
+            continue;
+        }
+
+        if read_dir(entry.path()).assert_ok().next().is_some() {
+            continue;
+        }
+
+        return Some(entry.path().to_owned());
+    }
+
+    None
 }
