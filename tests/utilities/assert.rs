@@ -32,7 +32,7 @@ where
 
 #[track_caller]
 pub(crate) fn assert_no_stdout(output: &Output) {
-    assert_eq!(output.stdout, []);
+    assert_eq!(output.stdout, [] as [u8; _]);
 }
 #[track_caller]
 pub(crate) fn assert_success(output: &Output) {

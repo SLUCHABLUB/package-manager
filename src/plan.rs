@@ -170,6 +170,7 @@ impl LockPlan {
             recipes,
         )?;
 
+        // TODO: Don't debug print here.
         info!(
             "added {recipe} and it's deps: {:#?}",
             self.dependencies

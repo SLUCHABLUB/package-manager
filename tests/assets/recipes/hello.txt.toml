@@ -1,0 +1,11 @@
+version = "1"
+
+build.system = "none"
+
+[download.tarball]
+url = "http:localhost:1337"
+compression = "none"
+
+[[copy]]
+from = "hello.txt"
+to.data = "hello.txt"

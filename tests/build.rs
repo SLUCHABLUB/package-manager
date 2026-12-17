@@ -15,6 +15,10 @@ use std::fs;
 use std::os::unix;
 use std::path::Path;
 use std::path::PathBuf;
+use std::thread;
+use tiny_http::Method;
+use tiny_http::Response;
+use tiny_http::Server;
 
 fn make_directory_empty(directory: &Path) {
     fs::remove_dir_all(directory).assert_ok();
@@ -89,6 +93,48 @@ fn build(manifest_basename: &str) {
     assert_no_stdout(&output);
 }
 
+fn tar_fixture(path: &Path) -> Vec<u8> {
+    const ARCHIVE_ROOT: &str = "";
+
+    let mut builder = tar::Builder::new(Vec::new());
+
+    builder.append_dir_all(ARCHIVE_ROOT, path).assert_ok();
+
+    builder.into_inner().assert_ok()
+}
+
+const TEST_SERVER_PORT: u16 = 1337;
+
+fn serve_fixture(fixture: &str) {
+    let project_directory = Path::new(PROJECT_DIRECTORY);
+
+    let fixture = project_directory
+        .join("tests/assets/fixtures")
+        .join(fixture);
+
+    let tarball = tar_fixture(&fixture);
+
+    let server = Server::http(format!("0.0.0.0:{TEST_SERVER_PORT}"))
+        .map_err(anyhow::Error::from_boxed)
+        .assert_ok();
+
+    thread::spawn(move || {
+        loop {
+            let request = server.recv().assert_ok();
+
+            assert_eq!(*request.method(), Method::Get);
+
+            assert_eq!(request.url(), "/");
+
+            request
+                .respond(Response::from_data(tarball.clone()))
+                .assert_ok();
+        }
+    });
+}
+
+// TODO: Add a test_build macro.
+
 #[test]
 fn build_empty_manifest() {
     build("empty_manifest");
@@ -97,6 +143,13 @@ fn build_empty_manifest() {
 #[test]
 fn build_empty_recipe() {
     build("empty_recipe");
+}
+
+#[test]
+fn build_hello_text() {
+    serve_fixture("hello_text");
+
+    build("hello_text");
 }
 
 #[ignore = "TODO"]
