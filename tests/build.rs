@@ -1,5 +1,3 @@
-// TODO: We should set up some better testing fixtures
-
 use crate::utilities::build::build;
 use crate::utilities::serve::serve_fixture;
 use crate::utilities::serve::serve_tared_fixture;
@@ -32,6 +30,17 @@ fn build_hello_text_tar() {
     build("hello_text_tar");
 }
 
+// TODO: Test git download.
+
+// TODO: Test tarball index download.
+
+// TODO: Test tarball index download.
+
+// TODO: Test cargo build.
+
+// TODO: Test configure make build.
+
+// TODO: Remove
 #[ignore = "TODO"]
 #[test]
 fn build_bat() {
