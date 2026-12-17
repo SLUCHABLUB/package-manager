@@ -37,7 +37,7 @@ pub(crate) enum Sandbox {
 
 // TODO: We could parameterise this.
 // This should be the latest landlock API.
-const ABI: ABI = ABI::V9;
+const ABI: ABI = ABI::V10;
 
 #[context("enabling landlock")]
 pub(super) fn landlock_current_thread<'dependencies>(
