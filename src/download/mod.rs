@@ -43,7 +43,9 @@ pub(crate) fn download(
 
     let source = match download_lock {
         DownloadLock::None => Source(source_directory),
-        DownloadLock::SingleFile { url } => download_single_file(url, source_directory)?,
+        DownloadLock::SingleFile { url, name } => {
+            download_single_file(url, source_directory, name)?
+        }
         DownloadLock::Git {
             repository,
             url,
@@ -67,10 +69,16 @@ pub(crate) fn download(
 }
 
 #[context("downloading the file from {url}")]
-fn download_single_file(url: &Url, source_directory: Box<HostPath>) -> anyhow::Result<Source> {
+fn download_single_file(
+    url: &Url,
+    source_directory: Box<HostPath>,
+    name: &str,
+) -> anyhow::Result<Source> {
     let bytes = download_bytes(url.clone())?;
 
-    fs::write(&source_directory, bytes)?;
+    let file_path = source_directory.with_suffix(name);
+
+    fs::write(&file_path, bytes)?;
 
     Ok(Source(source_directory))
 }

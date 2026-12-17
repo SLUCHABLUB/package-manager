@@ -1,0 +1,10 @@
+version = "1"
+
+build.system = "none"
+
+[download.single_file]
+url = "http:localhost:30000/hello.txt"
+
+[[copy]]
+from = "hello.txt"
+to.data = "hello.txt"

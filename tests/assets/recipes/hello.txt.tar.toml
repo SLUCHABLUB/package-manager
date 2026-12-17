@@ -3,7 +3,7 @@ version = "1"
 build.system = "none"
 
 [download.tarball]
-url = "http:localhost:1337"
+url = "http:localhost:30001"
 compression = "none"
 
 [[copy]]

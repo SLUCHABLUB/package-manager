@@ -6,6 +6,7 @@ use crate::detect_tarball_compression;
 use crate::find_in_index;
 use crate::recipe::find_cached_repository_or_initialise;
 use crate::resolve_commit;
+use anyhow::Context as _;
 use anyhow::bail;
 use derive_where::derive_where;
 use fs_err as fs;
@@ -20,6 +21,7 @@ use url::Url;
 pub(crate) enum Download {
     None,
     SingleFile {
+        // TODO: Allow specifying file name.
         url: Url,
     },
     Github {
@@ -43,7 +45,15 @@ impl Download {
     ) -> anyhow::Result<DownloadLock> {
         Ok(match self {
             Download::None => DownloadLock::None,
-            Download::SingleFile { url } => DownloadLock::SingleFile { url: url.clone() },
+            Download::SingleFile { url } => {
+                let name =
+                    file_name(url).with_context(|| format!("detecting file name of {url}"))?;
+
+                DownloadLock::SingleFile {
+                    url: url.clone(),
+                    name: Box::from(name),
+                }
+            }
             Download::Github { repository } => {
                 let url = format!("https://github.com/{repository}.git");
                 let url = Url::parse(&url)?;
@@ -116,6 +126,7 @@ pub(crate) enum DownloadLock {
     None,
     SingleFile {
         url: Url,
+        name: Box<str>,
     },
     Git {
         url: Url,
@@ -185,4 +196,10 @@ impl DownloadLock {
 
         Ok(())
     }
+}
+
+fn file_name(url: &Url) -> Option<&str> {
+    let (_parents, file_name) = url.path().rsplit_once('/')?;
+
+    Some(file_name)
 }

@@ -7,14 +7,16 @@ use crate::utilities::assert::assert_success;
 use crate::utilities::command::create_command;
 use crate::utilities::command::run_command_in;
 use crate::utilities::command::set_environment;
-use fs_err as fs;
 use fs_err::create_dir_all;
 use fs_err::os::unix;
+use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
 fn make_directory_empty(directory: &Path) {
-    fs::remove_dir_all(directory).assert_ok();
+    if directory.exists() {
+        fs::remove_dir_all(directory).assert_ok();
+    }
     fs::create_dir_all(directory).assert_ok();
 }
 
@@ -28,10 +30,10 @@ fn set_up_build_directories(manifest_basename: &str) -> BuildDirectories {
     let temporary_directory = Path::new(TEMPORARY_DIRECTORY);
     let project_directory = Path::new(PROJECT_DIRECTORY);
 
-    make_directory_empty(temporary_directory);
-
     let tests = temporary_directory.join(format!("build_{manifest_basename}"));
     let assets = project_directory.join("tests/assets");
+
+    make_directory_empty(&tests);
 
     let manifest_source = assets
         .join("manifests")

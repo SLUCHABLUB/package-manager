@@ -1,6 +1,9 @@
 use crate::utilities::PROJECT_DIRECTORY;
 use crate::utilities::assert::ResultExtension as _;
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
+use std::path::PathBuf;
 use std::thread;
 use tiny_http::Method;
 use tiny_http::Response;
@@ -16,18 +19,21 @@ fn tar_fixture(path: &Path) -> Vec<u8> {
     builder.into_inner().assert_ok()
 }
 
-const TEST_SERVER_PORT: u16 = 1337;
+// TODO: Generate the ports.
 
-pub fn serve_tared_fixture(fixture: &str) {
+fn fixture_path(fixture: &str) -> PathBuf {
     let project_directory = Path::new(PROJECT_DIRECTORY);
 
-    let fixture = project_directory
+    project_directory
         .join("tests/assets/fixtures")
-        .join(fixture);
+        .join(fixture)
+}
 
-    let tarball = tar_fixture(&fixture);
-
-    let server = Server::http(format!("0.0.0.0:{TEST_SERVER_PORT}"))
+fn serve<R>(port: u16, mut response: impl FnMut(&Path) -> Response<R> + Send + 'static)
+where
+    R: Read,
+{
+    let server = Server::http(format!("0.0.0.0:{port}"))
         .map_err(anyhow::Error::from_boxed)
         .assert_ok();
 
@@ -37,11 +43,42 @@ pub fn serve_tared_fixture(fixture: &str) {
 
             assert_eq!(*request.method(), Method::Get);
 
-            assert_eq!(request.url(), "/");
+            let path = Path::new(request.url());
 
-            request
-                .respond(Response::from_data(tarball.clone()))
-                .assert_ok();
+            let response = response(path);
+
+            request.respond(response).assert_ok();
         }
+    });
+}
+
+pub fn serve_fixture(fixture: &str, port: u16) {
+    let project_directory = Path::new(PROJECT_DIRECTORY);
+
+    let fixture = project_directory
+        .join("tests/assets/fixtures")
+        .join(fixture);
+
+    serve(port, move |path| {
+        let path = path.strip_prefix("/").assert_ok();
+
+        let full_path = fixture.join(path);
+
+        assert!(full_path.is_file());
+
+        let file = File::open(full_path).assert_ok();
+
+        Response::from_file(file)
+    });
+}
+
+pub fn serve_tared_fixture(fixture: &str, port: u16) {
+    let path = fixture_path(fixture);
+    let tarball = tar_fixture(&path);
+
+    serve(port, move |path| {
+        assert_eq!(path, "/");
+
+        Response::from_data(tarball.clone())
     });
 }
