@@ -69,7 +69,7 @@ pub(super) fn landlock_current_thread<'dependencies>(
         ruleset = allow_reading_directory(ruleset, path)?;
     }
 
-    ruleset = allow_reading_directory(ruleset, image)?;
+    ruleset = allow_all_for_directory(ruleset, image)?;
 
     ruleset = allow_all_for_file(ruleset, "/dev/null")?;
 
@@ -125,6 +125,13 @@ fn allow_all_for_file(
     path: impl AsRef<Path>,
 ) -> anyhow::Result<RulesetCreated> {
     give_access(ruleset, path.as_ref(), AccessFs::from_file(ABI))
+}
+
+fn allow_all_for_directory(
+    ruleset: RulesetCreated,
+    directory: &HostPath,
+) -> anyhow::Result<RulesetCreated> {
+    give_access(ruleset, directory, AccessFs::from_all(ABI))
 }
 
 fn allow_reading_directory(
