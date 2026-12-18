@@ -24,9 +24,7 @@ fn tar_fixture(path: &Path) -> Vec<u8> {
 fn fixture_path(fixture: &str) -> PathBuf {
     let project_directory = Path::new(PROJECT_DIRECTORY);
 
-    project_directory
-        .join("tests/assets/fixtures")
-        .join(fixture)
+    project_directory.join("tests/fixtures").join(fixture)
 }
 
 fn serve<R>(port: u16, mut response: impl FnMut(&Path) -> Response<R> + Send + 'static)
@@ -53,11 +51,7 @@ where
 }
 
 pub fn serve_fixture(fixture: &str, port: u16) {
-    let project_directory = Path::new(PROJECT_DIRECTORY);
-
-    let fixture = project_directory
-        .join("tests/assets/fixtures")
-        .join(fixture);
+    let fixture = fixture_path(fixture);
 
     serve(port, move |path| {
         let path = path.strip_prefix("/").assert_ok();
@@ -73,8 +67,8 @@ pub fn serve_fixture(fixture: &str, port: u16) {
 }
 
 pub fn serve_tared_fixture(fixture: &str, port: u16) {
-    let path = fixture_path(fixture);
-    let tarball = tar_fixture(&path);
+    let fixture = fixture_path(fixture);
+    let tarball = tar_fixture(&fixture);
 
     serve(port, move |path| {
         assert_eq!(path, "/");

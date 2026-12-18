@@ -29,7 +29,7 @@ fn make_directory_empty(directory: &Path) {
 }
 
 struct BuildDirectories {
-    test: PathBuf,
+    test_root: PathBuf,
     system_image: PathBuf,
     home: PathBuf,
 }
@@ -38,19 +38,19 @@ fn set_up_build_directories(manifest_basename: &str) -> BuildDirectories {
     let temporary_directory = Path::new(TEMPORARY_DIRECTORY);
     let project_directory = Path::new(PROJECT_DIRECTORY);
 
-    let tests = temporary_directory.join(format!("build_{manifest_basename}"));
-    let assets = project_directory.join("tests/assets");
+    let tests = project_directory.join("tests");
+    let test_root = temporary_directory.join(format!("build_{manifest_basename}"));
 
-    make_directory_empty(&tests);
+    make_directory_empty(&test_root);
 
-    let manifest_source = assets
+    let manifest_source = tests
         .join("manifests")
         .join(manifest_basename)
         .with_added_extension("toml");
-    let recipes_source = assets.join("recipes");
+    let recipes_source = tests.join("recipes");
 
-    let system_image = tests.join("system_image");
-    let home = tests.join("home");
+    let system_image = test_root.join("system_image");
+    let home = test_root.join("home");
 
     // TODO: Test that we don't hardcode the package name.
     let config = home.join(".config/package-manager");
@@ -66,7 +66,7 @@ fn set_up_build_directories(manifest_basename: &str) -> BuildDirectories {
     unix::fs::symlink(recipes_source, recipes_target).assert_ok();
 
     BuildDirectories {
-        test: tests,
+        test_root,
         system_image,
         home,
     }
@@ -86,7 +86,7 @@ pub fn build(manifest_basename: &str) -> DirectoryLayoutDump {
 
     set_environment(&mut command, &directories.home);
 
-    let output = run_command_in(command, &directories.test);
+    let output = run_command_in(command, &directories.test_root);
 
     assert_success(&output);
     assert_no_error_logs(&output);
