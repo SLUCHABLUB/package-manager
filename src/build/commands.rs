@@ -102,16 +102,48 @@ where
     command.env_clear();
     command.current_dir(working_directory);
 
+    set_path_variables(&mut command, dependencies, target)?;
+
+    Ok(command)
+}
+
+fn set_path_variables<'dependencies, Images>(
+    command: &mut Command,
+    dependencies: Images,
+    target: &TargetDirectories,
+) -> anyhow::Result<()>
+where
+    Images: IntoIterator<Item = &'dependencies Image>,
+{
+    let dependencies: Vec<_> = dependencies.into_iter().collect();
+
+    set_path_variable(command, "PATH", target.executables(), &dependencies)?;
+    set_path_variable(
+        command,
+        "LD_LIBRARY_PATH",
+        target.libraries(),
+        &dependencies,
+    )?;
+
+    Ok(())
+}
+
+fn set_path_variable(
+    command: &mut Command,
+    variable: &str,
+    directory: &TargetPath,
+    dependencies: &[&Image],
+) -> anyhow::Result<()> {
     command.env(
-        "PATH",
+        variable,
         env::join_paths(
             dependencies
-                .into_iter()
-                .map(|Image(image)| target.executables().with_root(image)),
+                .iter()
+                .map(|Image(image)| directory.with_root(image)),
         )?,
     );
 
-    Ok(command)
+    Ok(())
 }
 
 fn cargo<'dependencies, Images>(
