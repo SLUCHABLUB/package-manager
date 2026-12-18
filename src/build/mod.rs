@@ -21,12 +21,14 @@ use anyhow::bail;
 use bstr::ByteSlice;
 use fn_error_context::context;
 use fs_err as fs;
+use fs_err::create_dir;
 use fs_err::create_dir_all;
 use std::path::Path;
 use std::process::Command;
 use std::thread;
 use tracing::info;
 use tracing::warn;
+use walkdir::WalkDir;
 
 #[context("building {recipe}")]
 pub(crate) fn build<'dependencies, Items>(
@@ -148,6 +150,7 @@ fn build_locally(
         }
     }
 
+    // TODO: Don't sandbox this.
     for copy in copies {
         let destination = copy.destination.with_root(&image);
         let destination: &Path = (*destination).as_ref();
@@ -155,7 +158,12 @@ fn build_locally(
         if let Some(parent) = destination.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::copy(&copy.source, destination)?;
+
+        if copy.recursive {
+            copy_recursively(&copy.source, destination)?;
+        } else {
+            fs::copy(&copy.source, destination)?;
+        }
     }
 
     Ok(Image(image))
@@ -181,4 +189,22 @@ where
             .join()
             .map_err(convert_thread_error)?
     })
+}
+
+fn copy_recursively(from: &Path, to: &Path) -> anyhow::Result<()> {
+    for entry in WalkDir::new(from) {
+        let entry = entry?;
+
+        let source = entry.path();
+        let target = to.join(entry.relative_path());
+
+        if entry.file_type().is_dir() {
+            // TODO: Copy the permissions.
+            create_dir(target)?;
+        } else {
+            fs::copy(source, target)?;
+        }
+    }
+
+    Ok(())
 }

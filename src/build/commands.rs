@@ -166,6 +166,7 @@ where
     let artefact = ResolvedFileTransfer {
         source: artefact_path,
         destination: NamespacedTargetPath::executable(binary_path).resolve(target_directories),
+        recursive: false,
     };
 
     Ok((command, artefact))

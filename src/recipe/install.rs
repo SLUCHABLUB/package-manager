@@ -22,6 +22,10 @@ pub struct FileTransfer {
     pub source: Box<RelativePath>,
     #[serde(rename = "to")]
     pub destination: NamespacedTargetPath,
+
+    // TODO: Remove this and turn the struct into an enum.
+    #[serde(default)]
+    pub recursive: bool,
 }
 
 impl FileTransfer {
@@ -35,6 +39,7 @@ impl FileTransfer {
         ResolvedFileTransfer {
             source: self.source.relative_to_host(build_root),
             destination: self.destination.resolve(target),
+            recursive: self.recursive,
         }
     }
 
@@ -150,4 +155,5 @@ impl TargetDirectoryNamespace {
 pub struct ResolvedFileTransfer {
     pub source: Box<HostPath>,
     pub destination: Box<TargetPath>,
+    pub recursive: bool,
 }
