@@ -73,6 +73,9 @@ pub(super) fn landlock_current_thread<'dependencies>(
 
     ruleset = allow_all_for_file(ruleset, "/dev/null")?;
 
+    // TODO: Remove.
+    ruleset = allow_reading_file(ruleset, "/lib64/ld-linux-x86-64.so.2")?;
+
     let status = ruleset.restrict_self()?;
 
     match status.landlock {
@@ -125,6 +128,17 @@ fn allow_all_for_file(
     path: impl AsRef<Path>,
 ) -> anyhow::Result<RulesetCreated> {
     give_access(ruleset, path.as_ref(), AccessFs::from_file(ABI))
+}
+
+fn allow_reading_file(
+    ruleset: RulesetCreated,
+    path: impl AsRef<Path>,
+) -> anyhow::Result<RulesetCreated> {
+    give_access(
+        ruleset,
+        path.as_ref(),
+        AccessFs::from_read(ABI) & AccessFs::from_file(ABI),
+    )
 }
 
 fn allow_all_for_directory(
