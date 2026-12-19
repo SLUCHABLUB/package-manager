@@ -62,7 +62,7 @@ pub(super) fn landlock_current_thread<'dependencies>(
     ruleset = allow_reading_directory(ruleset, &build_root)?;
 
     let BuildWorkingDirectory(working_directory) = working_directory;
-    ruleset = allow_reading_directory(ruleset, working_directory)?;
+    ruleset = allow_all_for_directory(ruleset, working_directory)?;
 
     for image in dependencies {
         let Image(path) = image;
