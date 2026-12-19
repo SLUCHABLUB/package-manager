@@ -53,11 +53,7 @@ struct LockedRecipe {
     lock: DownloadLock,
 }
 
-#[derive(Debug)]
-struct HashPlan {
-    /// A graph containing all the recipes and edges for their runtime dependencies.
-    dependencies: Dag<LockedRecipe, DependencyKind>,
-}
+type LockedDependencyGraph = Dag<LockedRecipe, DependencyKind>;
 
 #[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
 struct HashedRecipe {
@@ -184,10 +180,13 @@ fn add_recipe_dependencies_to_graph(
     Ok(())
 }
 
-fn lock_recipes(dependencies: DependencyGraph, host: &HostPaths) -> anyhow::Result<HashPlan> {
+fn lock_recipes(
+    dependencies: DependencyGraph,
+    host: &HostPaths,
+) -> anyhow::Result<LockedDependencyGraph> {
     info!("generating recipe download locks");
 
-    let dependencies = dependencies.try_map(|recipe| {
+    let locked = dependencies.try_map(|recipe| {
         anyhow::Ok(LockedRecipe {
             recipe,
             lock: find_cached_download_lock_or_create(recipe, host)?,
@@ -196,7 +195,7 @@ fn lock_recipes(dependencies: DependencyGraph, host: &HostPaths) -> anyhow::Resu
 
     info!("generated all locks");
 
-    Ok(HashPlan { dependencies })
+    Ok(locked)
 }
 
 fn dependency_cycle_error(
@@ -228,27 +227,23 @@ fn dependency_cycle_error(
     }
 }
 
-impl HashPlan {
-    fn hash(self) -> DownloadPlan {
-        let HashPlan { dependencies } = self;
+fn hash_recipes(dependencies: LockedDependencyGraph) -> DownloadPlan {
+    info!("generating recipe hashes");
 
-        info!("generating recipe hashes");
+    let hashed_recipes = dependencies
+        .recursive_map(|locked, dependencies| {
+            let hash = hash_recipe(&locked, dependencies);
 
-        let hashed_recipes = dependencies
-            .recursive_map(|locked, dependencies| {
-                let hash = hash_recipe(&locked, dependencies);
+            let LockedRecipe { recipe, lock } = locked;
 
-                let LockedRecipe { recipe, lock } = locked;
+            HashedRecipe { recipe, lock, hash }
+        })
+        .filter_map_edges(DependencyKind::into_build);
 
-                HashedRecipe { recipe, lock, hash }
-            })
-            .filter_map_edges(DependencyKind::into_build);
+    info!("generated all recipe hashes");
 
-        info!("generated all recipe hashes");
-
-        DownloadPlan {
-            recipes: hashed_recipes,
-        }
+    DownloadPlan {
+        recipes: hashed_recipes,
     }
 }
 
@@ -388,8 +383,8 @@ pub(crate) fn realise(
     recipes: &'static RecipeStore,
 ) -> anyhow::Result<SystemLedger> {
     let dependencies = make_dependency_graph(manifest, recipes)?;
-    let hash_plan = lock_recipes(dependencies, host)?;
-    let download_plan = hash_plan.hash();
+    let locked = lock_recipes(dependencies, host)?;
+    let download_plan = hash_recipes(locked);
     let build_plan = download_plan.download(host)?;
     let check_plan = build_plan.build(sandbox, target, host)?;
     let stage_plan = check_plan.check()?;
