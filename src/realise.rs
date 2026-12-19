@@ -220,10 +220,10 @@ fn dependency_cycle_error(
     }
 }
 
-fn hash_recipes(dependencies: LockedDependencyGraph) -> HashedDependencyGraph {
+fn hash_recipes(locked: LockedDependencyGraph) -> HashedDependencyGraph {
     info!("generating recipe hashes");
 
-    let hashed = dependencies
+    let hashed = locked
         .recursive_map(|locked, dependencies| {
             let hash = hash_recipe(&locked, dependencies);
 
@@ -254,12 +254,12 @@ fn hash_recipe<'recipes>(
 }
 
 fn download_recipes(
-    dependencies: HashedDependencyGraph,
+    hashed: HashedDependencyGraph,
     host: &HostPaths,
 ) -> anyhow::Result<DownloadedDependencyGraph> {
     info!("downloading the recipe sources");
 
-    let downloaded = dependencies.try_map(|dependency| {
+    let downloaded = hashed.try_map(|dependency| {
         let source = download(dependency.recipe, &dependency.lock, host)?;
 
         anyhow::Ok(DownloadedRecipe {
@@ -279,7 +279,7 @@ fn find_installed_recipes() -> Vec<InstalledRecipe> {
 }
 
 fn build_recipes(
-    dependencies: DownloadedDependencyGraph,
+    downloaded: DownloadedDependencyGraph,
     installed_recipes: Vec<InstalledRecipe>,
     sandbox: Sandbox,
     target: &TargetDirectories,
@@ -288,7 +288,7 @@ fn build_recipes(
     info!("building the packages");
 
     // TODO: Parallelise.
-    let built = dependencies
+    let built = downloaded
         .try_reduce_leaves::<BuiltRecipe, _>(|downloaded, children| {
             // TODO: Make the child images available for the build command
 
