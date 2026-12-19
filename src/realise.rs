@@ -4,6 +4,7 @@ use crate::DownloadLock;
 use crate::HostPaths;
 use crate::Image;
 use crate::ImageLedger;
+use crate::Manifest;
 use crate::Recipe;
 use crate::RecipeStore;
 use crate::Source;
@@ -46,7 +47,7 @@ impl DependencyKind {
 struct BuildDependency;
 
 #[derive(Debug)]
-pub(crate) struct LockPlan {
+struct LockPlan {
     /// A graph containing all the recipes and their dependencies.
     dependencies: Dag<&'static Recipe, DependencyKind>,
 }
@@ -58,7 +59,7 @@ struct LockedRecipe {
 }
 
 #[derive(Debug)]
-pub(crate) struct HashPlan {
+struct HashPlan {
     /// A graph containing all the recipes and edges for their runtime dependencies.
     dependencies: Dag<LockedRecipe, DependencyKind>,
 }
@@ -71,7 +72,7 @@ struct HashedRecipe {
 }
 
 #[derive(Debug)]
-pub(crate) struct DownloadPlan {
+struct DownloadPlan {
     recipes: Dag<HashedRecipe, BuildDependency>,
 }
 
@@ -89,7 +90,7 @@ struct InstalledRecipe {
 }
 
 #[derive(Debug)]
-pub(crate) struct BuildPlan {
+struct BuildPlan {
     recipes: Dag<DownloadedRecipe, BuildDependency>,
     installed_recipes: Vec<InstalledRecipe>,
 }
@@ -101,7 +102,7 @@ struct BuiltRecipe {
 }
 
 #[derive(Debug)]
-pub(crate) struct CheckPlan {
+struct CheckPlan {
     recipes: Vec<BuiltRecipe>,
     installed_recipes: Vec<InstalledRecipe>,
 }
@@ -114,19 +115,32 @@ struct CheckedRecipe {
 }
 
 #[derive(Debug)]
-pub(crate) struct StagePlan {
+struct StagePlan {
     recipes: Vec<CheckedRecipe>,
     installed_recipes: Vec<InstalledRecipe>,
 }
 
 impl LockPlan {
-    pub(crate) fn new() -> LockPlan {
+    fn new() -> LockPlan {
         LockPlan {
             dependencies: Dag::new(),
         }
     }
 
-    pub(crate) fn add_recipe(
+    fn from_manifest(
+        manifest: &Manifest,
+        recipes: &'static RecipeStore,
+    ) -> anyhow::Result<LockPlan> {
+        let mut plan = LockPlan::new();
+
+        for (name, version) in manifest.packages() {
+            plan.add_recipe(name, version, recipes)?;
+        }
+
+        Ok(plan)
+    }
+
+    fn add_recipe(
         &mut self,
         name: &str,
         version: &VersionRequirement,
@@ -202,7 +216,7 @@ impl LockPlan {
             .find(|(_, node)| ptr::eq(*node, recipe))
     }
 
-    pub(crate) fn lock(self, host: &HostPaths) -> anyhow::Result<HashPlan> {
+    fn lock(self, host: &HostPaths) -> anyhow::Result<HashPlan> {
         let LockPlan { dependencies } = self;
 
         info!("generating recipe download locks");
@@ -250,7 +264,7 @@ fn dependency_cycle_error(
 }
 
 impl HashPlan {
-    pub(crate) fn hash(self) -> DownloadPlan {
+    fn hash(self) -> DownloadPlan {
         let HashPlan { dependencies } = self;
 
         info!("generating recipe hashes");
@@ -289,7 +303,7 @@ fn hash_recipe<'recipes>(
 }
 
 impl DownloadPlan {
-    pub(crate) fn download(self, host: &HostPaths) -> anyhow::Result<BuildPlan> {
+    fn download(self, host: &HostPaths) -> anyhow::Result<BuildPlan> {
         let locked_recipes = self.recipes;
 
         info!("downloading the recipe sources");
@@ -314,7 +328,7 @@ impl DownloadPlan {
 }
 
 impl BuildPlan {
-    pub(crate) fn build(
+    fn build(
         self,
         sandbox: Sandbox,
         target: &TargetDirectories,
@@ -358,7 +372,7 @@ impl BuildPlan {
 }
 
 impl CheckPlan {
-    pub(crate) fn check(self) -> anyhow::Result<StagePlan> {
+    fn check(self) -> anyhow::Result<StagePlan> {
         let mut checked_recipes = Vec::new();
 
         info!("checking and inventorying all package images");
@@ -384,11 +398,7 @@ impl CheckPlan {
 }
 
 impl StagePlan {
-    pub(crate) fn stage(
-        self,
-        host: &HostPaths,
-        target: &TargetDirectories,
-    ) -> anyhow::Result<SystemLedger> {
+    fn stage(self, host: &HostPaths, target: &TargetDirectories) -> anyhow::Result<SystemLedger> {
         let mut ledger = stage(
             self.recipes
                 .into_iter()
@@ -403,4 +413,22 @@ impl StagePlan {
 
         Ok(ledger)
     }
+}
+
+pub(crate) fn realise(
+    manifest: &Manifest,
+    sandbox: Sandbox,
+    host: &HostPaths,
+    target: &TargetDirectories,
+    recipes: &'static RecipeStore,
+) -> anyhow::Result<SystemLedger> {
+    let lock_plan = LockPlan::from_manifest(manifest, recipes)?;
+    let hash_plan = lock_plan.lock(host)?;
+    let download_plan = hash_plan.hash();
+    let build_plan = download_plan.download(host)?;
+    let check_plan = build_plan.build(sandbox, target, host)?;
+    let stage_plan = check_plan.check()?;
+    let new_ledger = stage_plan.stage(host, target)?;
+
+    Ok(new_ledger)
 }

@@ -1,5 +1,4 @@
 use crate::HostPath;
-use crate::LockPlan;
 use crate::Recipe;
 use crate::TargetDirectories;
 use crate::VersionRequirement;
@@ -78,16 +77,6 @@ impl Manifest {
             .packages
             .iter()
             .map(|(package, version)| (&**package, version))
-    }
-
-    pub(crate) fn lock_plan(&self, recipes: &'static RecipeStore) -> anyhow::Result<LockPlan> {
-        let mut plan = LockPlan::new();
-
-        for (name, version) in self.packages() {
-            plan.add_recipe(name, version, recipes)?;
-        }
-
-        Ok(plan)
     }
 
     pub(crate) fn target_directories(&self) -> anyhow::Result<TargetDirectories> {

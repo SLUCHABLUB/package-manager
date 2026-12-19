@@ -10,7 +10,7 @@ mod ledger;
 mod manifest;
 mod path;
 mod paths;
-mod plan;
+mod realise;
 mod recipe;
 mod recipe_store;
 mod result;
@@ -36,7 +36,6 @@ pub(crate) use path::RelativePath;
 pub(crate) use path::TargetPath;
 pub(crate) use paths::HostPaths;
 pub(crate) use paths::TargetDirectories;
-pub(crate) use plan::LockPlan;
 pub(crate) use recipe::BuildRoot;
 pub(crate) use recipe::BuildSystem;
 pub(crate) use recipe::BuildWorkingDirectory;
@@ -57,6 +56,7 @@ pub(crate) use version::VersionRequirement;
 
 use crate::build::Sandbox;
 use crate::paths::ArgumentPaths;
+use crate::realise::realise;
 use anyhow::anyhow;
 use arguments::Action;
 use arguments::Arguments;
@@ -132,23 +132,23 @@ fn install_cryptography() -> anyhow::Result<()> {
         .map_err(|_provider| anyhow!("failed to set the rustls cryptography provider"))
 }
 
-// TODO: Fix these parameters.
 fn update(paths: ArgumentPaths, sandbox: Sandbox) -> anyhow::Result<()> {
     let manifest = Manifest::read_from(paths.manifest)?;
 
     let target_directories = manifest.target_directories()?;
 
+    // TODO: Rename this and all such variables.
     let host_directories = HostPaths::new(&target_directories, paths.installation_root)?;
 
     let recipes = leak(manifest.create_recipe_store()?);
 
-    let lock_plan = manifest.lock_plan(recipes)?;
-    let hash_plan = lock_plan.lock(&host_directories)?;
-    let download_plan = hash_plan.hash();
-    let build_plan = download_plan.download(&host_directories)?;
-    let check_plan = build_plan.build(sandbox, &target_directories, &host_directories)?;
-    let stage_plan = check_plan.check()?;
-    let new_ledger = stage_plan.stage(&host_directories, &target_directories)?;
+    let new_ledger = realise(
+        &manifest,
+        sandbox,
+        &host_directories,
+        &target_directories,
+        recipes,
+    )?;
 
     install(new_ledger, &host_directories, &target_directories)?;
 
