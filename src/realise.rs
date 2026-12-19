@@ -77,11 +77,7 @@ struct InstalledRecipe {
     ledger: ImageLedger,
 }
 
-#[derive(Debug)]
-struct BuildPlan {
-    recipes: Dag<DownloadedRecipe, BuildDependency>,
-    installed_recipes: Vec<InstalledRecipe>,
-}
+type DownloadedDependencyGraph = Dag<DownloadedRecipe, BuildDependency>;
 
 #[derive(Debug)]
 struct BuiltRecipe {
@@ -260,10 +256,10 @@ fn hash_recipe<'recipes>(
 fn download_recipes(
     dependencies: HashedDependencyGraph,
     host: &HostPaths,
-) -> anyhow::Result<BuildPlan> {
+) -> anyhow::Result<DownloadedDependencyGraph> {
     info!("downloading the recipe sources");
 
-    let downloaded_recipes = dependencies.try_map(|dependency| {
+    let downloaded = dependencies.try_map(|dependency| {
         let source = download(dependency.recipe, &dependency.lock, host)?;
 
         anyhow::Ok(DownloadedRecipe {
@@ -274,55 +270,53 @@ fn download_recipes(
 
     info!("finished all downloads");
 
-    Ok(BuildPlan {
-        recipes: downloaded_recipes,
-        // TODO: Look at what is installed (and compare the hashes).
-        installed_recipes: Vec::new(),
-    })
+    Ok(downloaded)
 }
 
-impl BuildPlan {
-    fn build(
-        self,
-        sandbox: Sandbox,
-        target: &TargetDirectories,
-        host: &HostPaths,
-    ) -> anyhow::Result<CheckPlan> {
-        let downloaded_recipes = self.recipes;
+fn find_installed_recipes() -> Vec<InstalledRecipe> {
+    // TODO: Look at what is installed (and compare the hashes).
+    Vec::new()
+}
 
-        info!("building the packages");
+fn build_recipes(
+    dependencies: DownloadedDependencyGraph,
+    installed_recipes: Vec<InstalledRecipe>,
+    sandbox: Sandbox,
+    target: &TargetDirectories,
+    host: &HostPaths,
+) -> anyhow::Result<CheckPlan> {
+    info!("building the packages");
 
-        // TODO: Parallelise.
-        let built_recipes = downloaded_recipes
-            .try_reduce_leaves::<BuiltRecipe, _>(|downloaded, children| {
-                // TODO: Make the child images available for the build command
+    // TODO: Parallelise.
+    let built = dependencies
+        .try_reduce_leaves::<BuiltRecipe, _>(|downloaded, children| {
+            // TODO: Make the child images available for the build command
 
-                let image = build(
-                    downloaded.recipe,
-                    downloaded.source,
-                    // TODO: Why collect?
-                    children
-                        .map(|(BuildDependency, built)| &built.image)
-                        .collect_vec(),
-                    sandbox,
-                    target,
-                    host,
-                )?;
+            let image = build(
+                downloaded.recipe,
+                downloaded.source,
+                // TODO: Why collect?
+                children
+                    .map(|(BuildDependency, built)| &built.image)
+                    .collect_vec(),
+                sandbox,
+                target,
+                host,
+            )?;
 
-                anyhow::Ok(BuiltRecipe {
-                    recipe: downloaded.recipe,
-                    image,
-                })
-            })?
-            .collect();
+            anyhow::Ok(BuiltRecipe {
+                recipe: downloaded.recipe,
+                image,
+            })
+        })?
+        .collect();
 
-        info!("built all packages");
+    info!("built all packages");
 
-        Ok(CheckPlan {
-            recipes: built_recipes,
-            installed_recipes: self.installed_recipes,
-        })
-    }
+    Ok(CheckPlan {
+        recipes: built,
+        installed_recipes,
+    })
 }
 
 impl CheckPlan {
@@ -379,8 +373,9 @@ pub(crate) fn realise(
     let dependencies = make_dependency_graph(manifest, recipes)?;
     let locked = lock_recipes(dependencies, host)?;
     let hashed = hash_recipes(locked);
-    let build_plan = download_recipes(hashed, host)?;
-    let check_plan = build_plan.build(sandbox, target, host)?;
+    let downloaded = download_recipes(hashed, host)?;
+    let already_installed_recipes = find_installed_recipes();
+    let check_plan = build_recipes(downloaded, already_installed_recipes, sandbox, target, host)?;
     let stage_plan = check_plan.check()?;
     let new_ledger = stage_plan.stage(host, target)?;
 
