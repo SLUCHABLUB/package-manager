@@ -25,7 +25,6 @@ use itertools::Itertools;
 use petgraph::acyclic::AcyclicEdgeError;
 use petgraph::graph::NodeIndex;
 use std::collections::BTreeSet;
-use std::ptr;
 use tracing::info;
 
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
@@ -46,11 +45,7 @@ impl DependencyKind {
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
 struct BuildDependency;
 
-#[derive(Debug)]
-struct LockPlan {
-    /// A graph containing all the recipes and their dependencies.
-    dependencies: Dag<&'static Recipe, DependencyKind>,
-}
+type DependencyGraph = Dag<&'static Recipe, DependencyKind>;
 
 #[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
 struct LockedRecipe {
@@ -120,118 +115,88 @@ struct StagePlan {
     installed_recipes: Vec<InstalledRecipe>,
 }
 
-impl LockPlan {
-    fn new() -> LockPlan {
-        LockPlan {
-            dependencies: Dag::new(),
-        }
+fn make_dependency_graph(
+    manifest: &Manifest,
+    recipes: &'static RecipeStore,
+) -> anyhow::Result<DependencyGraph> {
+    let mut graph = Dag::new();
+
+    for (name, version) in manifest.packages() {
+        add_recipe_to_graph(&mut graph, name, version, recipes)?;
     }
 
-    fn from_manifest(
-        manifest: &Manifest,
-        recipes: &'static RecipeStore,
-    ) -> anyhow::Result<LockPlan> {
-        let mut plan = LockPlan::new();
+    Ok(graph)
+}
 
-        for (name, version) in manifest.packages() {
-            plan.add_recipe(name, version, recipes)?;
-        }
+#[context("adding a recipe for `{name}` version {version} to the plan")]
+fn add_recipe_to_graph(
+    graph: &mut DependencyGraph,
+    name: &str,
+    version: &VersionRequirement,
+    recipes: &'static RecipeStore,
+) -> anyhow::Result<(NodeIndex, &'static Recipe)> {
+    let recipe = recipes.find(name, version)?;
 
-        Ok(plan)
+    let index = match graph.try_add_node(recipe) {
+        Ok(index) => index,
+        // It's dependencies should already be added.
+        Err(index) => return Ok((index, recipe)),
+    };
+
+    add_recipe_dependencies_to_graph(
+        graph,
+        recipe,
+        index,
+        recipe.dependencies(),
+        DependencyKind::Runtime,
+        recipes,
+    )?;
+
+    add_recipe_dependencies_to_graph(
+        graph,
+        recipe,
+        index,
+        &recipe.build_data().dependencies,
+        DependencyKind::Build,
+        recipes,
+    )?;
+
+    info!("added {recipe}");
+
+    Ok((index, recipe))
+}
+
+fn add_recipe_dependencies_to_graph(
+    graph: &mut DependencyGraph,
+    recipe: &'static Recipe,
+    index: NodeIndex,
+    dependencies: &Dependencies,
+    dependency_kind: DependencyKind,
+    recipes: &'static RecipeStore,
+) -> anyhow::Result<()> {
+    for (dependency, version) in &dependencies.versions {
+        let (child_index, child) = add_recipe_to_graph(graph, dependency, version, recipes)?;
+        graph
+            .add_edge(index, child_index, dependency_kind)
+            .map_err(|error| dependency_cycle_error(&error, recipe, child))?;
     }
 
-    fn add_recipe(
-        &mut self,
-        name: &str,
-        version: &VersionRequirement,
-        recipes: &'static RecipeStore,
-    ) -> anyhow::Result<()> {
-        self.add_recipe_inner(name, version, recipes)?;
-        Ok(())
-    }
+    Ok(())
+}
 
-    #[context("adding a recipe for `{name}` version {version} to the plan")]
-    fn add_recipe_inner(
-        &mut self,
-        name: &str,
-        version: &VersionRequirement,
-        recipes: &'static RecipeStore,
-    ) -> anyhow::Result<(NodeIndex, &'static Recipe)> {
-        let recipe = recipes.find(name, version)?;
+fn lock_recipes(dependencies: DependencyGraph, host: &HostPaths) -> anyhow::Result<HashPlan> {
+    info!("generating recipe download locks");
 
-        if let Some(recipe) = self.find_added_recipe(recipe) {
-            return Ok(recipe);
-        }
-
-        let index = self.dependencies.add_node(recipe);
-
-        // This should return the same value as `index`.
-        self.dependencies.add_node(recipe);
-
-        self.add_children(
+    let dependencies = dependencies.try_map(|recipe| {
+        anyhow::Ok(LockedRecipe {
             recipe,
-            index,
-            recipe.dependencies(),
-            DependencyKind::Runtime,
-            recipes,
-        )?;
+            lock: find_cached_download_lock_or_create(recipe, host)?,
+        })
+    })?;
 
-        self.add_children(
-            recipe,
-            index,
-            &recipe.build_data().dependencies,
-            DependencyKind::Build,
-            recipes,
-        )?;
+    info!("generated all locks");
 
-        info!("added {recipe}");
-
-        Ok((index, recipe))
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn add_children(
-        &mut self,
-        recipe: &'static Recipe,
-        index: NodeIndex,
-        dependencies: &Dependencies,
-        dependency_kind: DependencyKind,
-        recipes: &'static RecipeStore,
-    ) -> anyhow::Result<()> {
-        for (dependency, version) in &dependencies.versions {
-            let (child_index, child) = self.add_recipe_inner(dependency, version, recipes)?;
-            self.dependencies
-                .add_edge(index, child_index, dependency_kind)
-                .map_err(|error| dependency_cycle_error(&error, recipe, child))?;
-        }
-
-        Ok(())
-    }
-
-    fn find_added_recipe(&self, recipe: &'static Recipe) -> Option<(NodeIndex, &'static Recipe)> {
-        // Since both graphs have the same nodes and indexes, it doesn't matter which one we use here.
-        self.dependencies
-            .indexed_nodes()
-            .map(|(index, node)| (index, *node))
-            .find(|(_, node)| ptr::eq(*node, recipe))
-    }
-
-    fn lock(self, host: &HostPaths) -> anyhow::Result<HashPlan> {
-        let LockPlan { dependencies } = self;
-
-        info!("generating recipe download locks");
-
-        let dependencies = dependencies.try_map(|recipe| {
-            anyhow::Ok(LockedRecipe {
-                recipe,
-                lock: find_cached_download_lock_or_create(recipe, host)?,
-            })
-        })?;
-
-        info!("generated all locks");
-
-        Ok(HashPlan { dependencies })
-    }
+    Ok(HashPlan { dependencies })
 }
 
 fn dependency_cycle_error(
@@ -422,8 +387,8 @@ pub(crate) fn realise(
     target: &TargetDirectories,
     recipes: &'static RecipeStore,
 ) -> anyhow::Result<SystemLedger> {
-    let lock_plan = LockPlan::from_manifest(manifest, recipes)?;
-    let hash_plan = lock_plan.lock(host)?;
+    let dependencies = make_dependency_graph(manifest, recipes)?;
+    let hash_plan = lock_recipes(dependencies, host)?;
     let download_plan = hash_plan.hash();
     let build_plan = download_plan.download(host)?;
     let check_plan = build_plan.build(sandbox, target, host)?;

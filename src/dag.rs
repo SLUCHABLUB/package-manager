@@ -36,6 +36,13 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
         }
     }
 
+    pub(crate) fn try_add_node(&mut self, node: Node) -> Result<NodeIndex, NodeIndex> {
+        match self.index_of_node(&node) {
+            Some(existing) => Err(existing),
+            None => Ok(self.inner.add_node(node)),
+        }
+    }
+
     pub(crate) fn add_edge(
         &mut self,
         from: NodeIndex,
