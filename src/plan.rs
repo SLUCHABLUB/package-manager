@@ -332,6 +332,7 @@ impl BuildPlan {
                 let image = build(
                     downloaded.recipe,
                     downloaded.source,
+                    // TODO: Why collect?
                     children
                         .map(|(BuildDependency, built)| &built.image)
                         .collect_vec(),
