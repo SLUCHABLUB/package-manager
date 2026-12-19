@@ -102,6 +102,11 @@ where
     command.env_clear();
     command.current_dir(working_directory);
 
+    // TODO: Figure out how to handle this.
+    if let Some(home) = env::var_os("HOME") {
+        command.env("HOME", home);
+    }
+
     set_path_variables(&mut command, dependencies, target)?;
 
     Ok(command)
