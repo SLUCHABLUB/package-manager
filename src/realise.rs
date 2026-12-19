@@ -86,12 +86,6 @@ struct BuiltRecipe {
 }
 
 #[derive(Debug)]
-struct CheckPlan {
-    recipes: Vec<BuiltRecipe>,
-    installed_recipes: Vec<InstalledRecipe>,
-}
-
-#[derive(Debug)]
 struct CheckedRecipe {
     recipe: &'static Recipe,
     image: Image,
@@ -280,11 +274,10 @@ fn find_installed_recipes() -> Vec<InstalledRecipe> {
 
 fn build_recipes(
     downloaded: DownloadedDependencyGraph,
-    installed_recipes: Vec<InstalledRecipe>,
     sandbox: Sandbox,
     target: &TargetDirectories,
     host: &HostPaths,
-) -> anyhow::Result<CheckPlan> {
+) -> anyhow::Result<Vec<BuiltRecipe>> {
     info!("building the packages");
 
     // TODO: Parallelise.
@@ -313,36 +306,34 @@ fn build_recipes(
 
     info!("built all packages");
 
-    Ok(CheckPlan {
-        recipes: built,
-        installed_recipes,
-    })
+    Ok(built)
 }
 
-impl CheckPlan {
-    fn check(self) -> anyhow::Result<StagePlan> {
-        let mut checked_recipes = Vec::new();
+fn check_recipes(
+    built_recipes: Vec<BuiltRecipe>,
+    installed_recipes: Vec<InstalledRecipe>,
+) -> anyhow::Result<StagePlan> {
+    let mut checked_recipes = Vec::new();
 
-        info!("checking and inventorying all package images");
+    info!("checking and inventorying all package images");
 
-        // TODO: Parallelise.
-        for built in self.recipes {
-            let ledger = check_image(built.recipe, &built.image)?;
+    // TODO: Parallelise.
+    for built in built_recipes {
+        let ledger = check_image(built.recipe, &built.image)?;
 
-            checked_recipes.push(CheckedRecipe {
-                recipe: built.recipe,
-                image: built.image,
-                ledger,
-            });
-        }
-
-        info!("all checks complete");
-
-        Ok(StagePlan {
-            recipes: checked_recipes,
-            installed_recipes: self.installed_recipes,
-        })
+        checked_recipes.push(CheckedRecipe {
+            recipe: built.recipe,
+            image: built.image,
+            ledger,
+        });
     }
+
+    info!("all checks complete");
+
+    Ok(StagePlan {
+        recipes: checked_recipes,
+        installed_recipes,
+    })
 }
 
 impl StagePlan {
@@ -375,8 +366,8 @@ pub(crate) fn realise(
     let hashed = hash_recipes(locked);
     let downloaded = download_recipes(hashed, host)?;
     let already_installed_recipes = find_installed_recipes();
-    let check_plan = build_recipes(downloaded, already_installed_recipes, sandbox, target, host)?;
-    let stage_plan = check_plan.check()?;
+    let built = build_recipes(downloaded, sandbox, target, host)?;
+    let stage_plan = check_recipes(built, already_installed_recipes)?;
     let new_ledger = stage_plan.stage(host, target)?;
 
     Ok(new_ledger)
