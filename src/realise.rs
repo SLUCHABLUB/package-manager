@@ -92,20 +92,14 @@ struct CheckedRecipe {
     ledger: ImageLedger,
 }
 
-#[derive(Debug)]
-struct StagePlan {
-    recipes: Vec<CheckedRecipe>,
-    installed_recipes: Vec<InstalledRecipe>,
-}
-
 fn make_dependency_graph(
     manifest: &Manifest,
-    recipes: &'static RecipeStore,
+    store: &'static RecipeStore,
 ) -> anyhow::Result<DependencyGraph> {
     let mut graph = Dag::new();
 
     for (name, version) in manifest.packages() {
-        add_recipe_to_graph(&mut graph, name, version, recipes)?;
+        add_recipe_to_graph(&mut graph, name, version, store)?;
     }
 
     Ok(graph)
@@ -116,9 +110,9 @@ fn add_recipe_to_graph(
     graph: &mut DependencyGraph,
     name: &str,
     version: &VersionRequirement,
-    recipes: &'static RecipeStore,
+    store: &'static RecipeStore,
 ) -> anyhow::Result<(NodeIndex, &'static Recipe)> {
-    let recipe = recipes.find(name, version)?;
+    let recipe = store.find(name, version)?;
 
     let index = match graph.try_add_node(recipe) {
         Ok(index) => index,
@@ -132,7 +126,7 @@ fn add_recipe_to_graph(
         index,
         recipe.dependencies(),
         DependencyKind::Runtime,
-        recipes,
+        store,
     )?;
 
     add_recipe_dependencies_to_graph(
@@ -141,7 +135,7 @@ fn add_recipe_to_graph(
         index,
         &recipe.build_data().dependencies,
         DependencyKind::Build,
-        recipes,
+        store,
     )?;
 
     info!("added {recipe}");
@@ -155,10 +149,10 @@ fn add_recipe_dependencies_to_graph(
     index: NodeIndex,
     dependencies: &Dependencies,
     dependency_kind: DependencyKind,
-    recipes: &'static RecipeStore,
+    store: &'static RecipeStore,
 ) -> anyhow::Result<()> {
     for (dependency, version) in &dependencies.versions {
-        let (child_index, child) = add_recipe_to_graph(graph, dependency, version, recipes)?;
+        let (child_index, child) = add_recipe_to_graph(graph, dependency, version, store)?;
         graph
             .add_edge(index, child_index, dependency_kind)
             .map_err(|error| dependency_cycle_error(&error, recipe, child))?;
@@ -168,12 +162,12 @@ fn add_recipe_dependencies_to_graph(
 }
 
 fn lock_recipes(
-    dependencies: DependencyGraph,
+    recipes: DependencyGraph,
     host: &HostPaths,
 ) -> anyhow::Result<LockedDependencyGraph> {
     info!("generating recipe download locks");
 
-    let locked = dependencies.try_map(|recipe| {
+    let locked_recipes = recipes.try_map(|recipe| {
         anyhow::Ok(LockedRecipe {
             recipe,
             lock: find_cached_download_lock_or_create(recipe, host)?,
@@ -182,7 +176,7 @@ fn lock_recipes(
 
     info!("generated all locks");
 
-    Ok(locked)
+    Ok(locked_recipes)
 }
 
 fn dependency_cycle_error(
@@ -309,10 +303,7 @@ fn build_recipes(
     Ok(built)
 }
 
-fn check_recipes(
-    built_recipes: Vec<BuiltRecipe>,
-    installed_recipes: Vec<InstalledRecipe>,
-) -> anyhow::Result<StagePlan> {
+fn check_recipes(built_recipes: Vec<BuiltRecipe>) -> anyhow::Result<Vec<CheckedRecipe>> {
     let mut checked_recipes = Vec::new();
 
     info!("checking and inventorying all package images");
@@ -330,28 +321,28 @@ fn check_recipes(
 
     info!("all checks complete");
 
-    Ok(StagePlan {
-        recipes: checked_recipes,
-        installed_recipes,
-    })
+    Ok(checked_recipes)
 }
 
-impl StagePlan {
-    fn stage(self, host: &HostPaths, target: &TargetDirectories) -> anyhow::Result<SystemLedger> {
-        let mut ledger = stage(
-            self.recipes
-                .into_iter()
-                .map(|checked| (checked.recipe, checked.image, checked.ledger)),
-            host,
-            target,
-        )?;
+fn stage_recipes(
+    checked: Vec<CheckedRecipe>,
+    already_installed: Vec<InstalledRecipe>,
+    host: &HostPaths,
+    target: &TargetDirectories,
+) -> anyhow::Result<SystemLedger> {
+    let mut ledger = stage(
+        checked
+            .into_iter()
+            .map(|checked| (checked.recipe, checked.image, checked.ledger)),
+        host,
+        target,
+    )?;
 
-        for installed in self.installed_recipes {
-            ledger.add_image(installed.ledger);
-        }
-
-        Ok(ledger)
+    for installed in already_installed {
+        ledger.add_image(installed.ledger);
     }
+
+    Ok(ledger)
 }
 
 pub(crate) fn realise(
@@ -365,10 +356,10 @@ pub(crate) fn realise(
     let locked = lock_recipes(dependencies, host)?;
     let hashed = hash_recipes(locked);
     let downloaded = download_recipes(hashed, host)?;
-    let already_installed_recipes = find_installed_recipes();
+    let already_installed = find_installed_recipes();
     let built = build_recipes(downloaded, sandbox, target, host)?;
-    let stage_plan = check_recipes(built, already_installed_recipes)?;
-    let new_ledger = stage_plan.stage(host, target)?;
+    let checked = check_recipes(built)?;
+    let ledger = stage_recipes(checked, already_installed, host, target)?;
 
-    Ok(new_ledger)
+    Ok(ledger)
 }
