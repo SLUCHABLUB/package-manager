@@ -62,10 +62,7 @@ struct HashedRecipe {
     hash: u64,
 }
 
-#[derive(Debug)]
-struct DownloadPlan {
-    recipes: Dag<HashedRecipe, BuildDependency>,
-}
+type HashedDependencyGraph = Dag<HashedRecipe, BuildDependency>;
 
 #[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
 struct DownloadedRecipe {
@@ -227,10 +224,10 @@ fn dependency_cycle_error(
     }
 }
 
-fn hash_recipes(dependencies: LockedDependencyGraph) -> DownloadPlan {
+fn hash_recipes(dependencies: LockedDependencyGraph) -> HashedDependencyGraph {
     info!("generating recipe hashes");
 
-    let hashed_recipes = dependencies
+    let hashed = dependencies
         .recursive_map(|locked, dependencies| {
             let hash = hash_recipe(&locked, dependencies);
 
@@ -242,9 +239,7 @@ fn hash_recipes(dependencies: LockedDependencyGraph) -> DownloadPlan {
 
     info!("generated all recipe hashes");
 
-    DownloadPlan {
-        recipes: hashed_recipes,
-    }
+    hashed
 }
 
 fn hash_recipe<'recipes>(
@@ -262,29 +257,28 @@ fn hash_recipe<'recipes>(
     hash(hash_input)
 }
 
-impl DownloadPlan {
-    fn download(self, host: &HostPaths) -> anyhow::Result<BuildPlan> {
-        let locked_recipes = self.recipes;
+fn download_recipes(
+    dependencies: HashedDependencyGraph,
+    host: &HostPaths,
+) -> anyhow::Result<BuildPlan> {
+    info!("downloading the recipe sources");
 
-        info!("downloading the recipe sources");
+    let downloaded_recipes = dependencies.try_map(|dependency| {
+        let source = download(dependency.recipe, &dependency.lock, host)?;
 
-        let downloaded_recipes = locked_recipes.try_map(|locked| {
-            let source = download(locked.recipe, &locked.lock, host)?;
-
-            anyhow::Ok(DownloadedRecipe {
-                recipe: locked.recipe,
-                source,
-            })
-        })?;
-
-        info!("finished all downloads");
-
-        Ok(BuildPlan {
-            recipes: downloaded_recipes,
-            // TODO: Look at what is installed (and compare the hashes).
-            installed_recipes: Vec::new(),
+        anyhow::Ok(DownloadedRecipe {
+            recipe: dependency.recipe,
+            source,
         })
-    }
+    })?;
+
+    info!("finished all downloads");
+
+    Ok(BuildPlan {
+        recipes: downloaded_recipes,
+        // TODO: Look at what is installed (and compare the hashes).
+        installed_recipes: Vec::new(),
+    })
 }
 
 impl BuildPlan {
@@ -384,8 +378,8 @@ pub(crate) fn realise(
 ) -> anyhow::Result<SystemLedger> {
     let dependencies = make_dependency_graph(manifest, recipes)?;
     let locked = lock_recipes(dependencies, host)?;
-    let download_plan = hash_recipes(locked);
-    let build_plan = download_plan.download(host)?;
+    let hashed = hash_recipes(locked);
+    let build_plan = download_recipes(hashed, host)?;
     let check_plan = build_plan.build(sandbox, target, host)?;
     let stage_plan = check_plan.check()?;
     let new_ledger = stage_plan.stage(host, target)?;
