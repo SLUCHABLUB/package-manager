@@ -120,6 +120,7 @@ fn set_path_variables<'dependencies, Images>(
 where
     Images: IntoIterator<Item = &'dependencies Image>,
 {
+    // TODO: Decide on a priority here for reproducibility reasons.
     let dependencies: Vec<_> = dependencies.into_iter().collect();
 
     set_path_variable(command, "PATH", target.executables(), &dependencies)?;
