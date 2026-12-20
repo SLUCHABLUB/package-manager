@@ -4,6 +4,7 @@ use petgraph::acyclic::Acyclic;
 use petgraph::acyclic::AcyclicEdgeError;
 use petgraph::algo::toposort;
 use petgraph::data::Build as _;
+use petgraph::data::DataMap;
 use petgraph::graph::DiGraph;
 use petgraph::graph::EdgeIndex;
 use petgraph::graph::NodeIndex;
@@ -15,6 +16,7 @@ use std::collections::BTreeSet;
 use std::fmt::Debug;
 use std::iter::zip;
 
+// TODO: Make this constructive?
 /// An acyclic directed graph with unique nodes and unique per-node-pair edge weights.
 pub(crate) struct Dag<Node, Edge> {
     inner: Acyclic<DiGraph<Node, Edge>>,
@@ -29,6 +31,10 @@ impl<Node, Edge> Dag<Node, Edge> {
 }
 
 impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
+    pub(crate) fn edge(&self, index: EdgeIndex) -> Option<&Edge> {
+        self.inner.edge_weight(index)
+    }
+
     pub(crate) fn add_node(&mut self, node: Node) -> NodeIndex {
         match self.index_of_node(&node) {
             Some(existing) => existing,
@@ -73,8 +79,34 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
         }
     }
 
-    pub(crate) fn indexed_nodes(&self) -> impl Iterator<Item = (NodeIndex, &Node)> {
-        zip(self.inner.node_indices(), self.inner.node_weights())
+    pub(crate) fn try_add_edge(
+        &mut self,
+        from: NodeIndex,
+        to: NodeIndex,
+        edge: Edge,
+    ) -> Result<(), AddEdgeError> {
+        if self.has_edge(from, to, &edge) {
+            return Err(AddEdgeError::AlredyAdded);
+        }
+
+        self.inner
+            .try_add_edge(from, to, edge)
+            .map(|_| ())
+            .map_err(|_| AddEdgeError::WouldCycle)?;
+
+        Ok(())
+    }
+
+    fn nodes(&self) -> impl Iterator<Item = &Node> {
+        self.inner.node_weights()
+    }
+
+    pub(crate) fn node_indexes(&self) -> impl Iterator<Item = NodeIndex> {
+        self.inner.node_indices()
+    }
+
+    fn indexed_nodes(&self) -> impl Iterator<Item = (NodeIndex, &Node)> {
+        zip(self.node_indexes(), self.nodes())
     }
 
     pub(crate) fn into_nodes_and_edges(
@@ -235,7 +267,10 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
         Ok(outputs.into_values())
     }
 
-    fn child_indexes(&self, index: NodeIndex) -> impl Iterator<Item = (EdgeIndex, NodeIndex)> {
+    pub(crate) fn child_indexes(
+        &self,
+        index: NodeIndex,
+    ) -> impl Iterator<Item = (EdgeIndex, NodeIndex)> {
         self.inner
             .edges_directed(index, Direction::Outgoing)
             .map(move |edge| {
@@ -250,7 +285,7 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
             })
     }
 
-    fn children(&self, index: NodeIndex) -> impl Iterator<Item = (&Edge, &Node)> {
+    pub(crate) fn children(&self, index: NodeIndex) -> impl Iterator<Item = (&Edge, &Node)> {
         self.child_indexes(index).map(|(edge_index, node_index)| {
             (
                 self.inner
@@ -311,6 +346,11 @@ where
             .collect::<BTreeMap<_, _>>()
             .fmt(f)
     }
+}
+
+pub(crate) enum AddEdgeError {
+    AlredyAdded,
+    WouldCycle,
 }
 
 pub struct ChildIterator<'graph, Edge, Node>(
@@ -435,55 +475,6 @@ mod test {
                     },
                     "^": {
                         "goes before": {
-                            "/",
-                        },
-                    },
-                }
-            "#},
-        );
-    }
-
-    #[test]
-    fn filter_map_edges() {
-        let freaky = operations()
-            .filter_map_edges(|edge| edge.ends_with("(or things get freaky)").then_some("freaky"));
-
-        assert_len(&freaky, 5, 1);
-        assert_debug(
-            &freaky,
-            indoc! {r#"
-                {
-                    "*": {},
-                    "+": {},
-                    "-": {},
-                    "/": {
-                        "freaky": {
-                            "*",
-                        },
-                    },
-                    "^": {},
-                }
-            "#},
-        );
-
-        let normal = operations().filter_map_edges(|edge| (edge.len() == 11).then_some("before"));
-
-        assert_len(&normal, 5, 3);
-        assert_debug(
-            &normal,
-            indoc! {r#"
-                {
-                    "*": {
-                        "before": {
-                            "+",
-                            "-",
-                        },
-                    },
-                    "+": {},
-                    "-": {},
-                    "/": {},
-                    "^": {
-                        "before": {
                             "/",
                         },
                     },

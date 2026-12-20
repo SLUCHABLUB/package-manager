@@ -14,6 +14,7 @@ use crate::VersionRequirement;
 use crate::build;
 use crate::build::Sandbox;
 use crate::check_image;
+use crate::dag::AddEdgeError;
 use crate::download;
 use crate::find_cached_download_lock_or_create;
 use crate::hash;
@@ -55,16 +56,18 @@ struct LockedRecipe {
 
 type LockedDependencyGraph = Dag<LockedRecipe, DependencyKind>;
 
-#[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Debug)]
 struct HashedRecipe {
     recipe: &'static Recipe,
     lock: DownloadLock,
     hash: u64,
 }
 
-type HashedDependencyGraph = Dag<HashedRecipe, BuildDependency>;
+type HashedDependencyGraph = Dag<HashedRecipe, DependencyKind>;
 
-#[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
+type BuildDependencyGraph = Dag<HashedRecipe, BuildDependency>;
+
+#[derive(Eq, PartialEq, Ord, PartialOrd, Debug)]
 struct DownloadedRecipe {
     recipe: &'static Recipe,
     source: Source,
@@ -211,15 +214,13 @@ fn dependency_cycle_error(
 fn hash_recipes(locked: LockedDependencyGraph) -> HashedDependencyGraph {
     info!("generating recipe hashes");
 
-    let hashed = locked
-        .recursive_map(|locked, dependencies| {
-            let hash = hash_recipe(&locked, dependencies);
+    let hashed = locked.recursive_map(|locked, dependencies| {
+        let hash = hash_recipe(&locked, dependencies);
 
-            let LockedRecipe { recipe, lock } = locked;
+        let LockedRecipe { recipe, lock } = locked;
 
-            HashedRecipe { recipe, lock, hash }
-        })
-        .filter_map_edges(DependencyKind::into_build);
+        HashedRecipe { recipe, lock, hash }
+    });
 
     info!("generated all recipe hashes");
 
@@ -241,13 +242,60 @@ fn hash_recipe<'recipes>(
     hash(hash_input)
 }
 
+// This code is really spagetti but I'm going to reimplement Dag so this is just temporary.
+fn flatten_runtime_dependencies(mut recipes: HashedDependencyGraph) -> BuildDependencyGraph {
+    let mut needs_another_pass = true;
+
+    while needs_another_pass {
+        needs_another_pass = false;
+
+        // We need to collect to mutate the graph.
+        // The indexes won't be invalidated since all we do is add edges.
+        let nodes = recipes.node_indexes().collect_vec();
+
+        for build_dependant in nodes {
+            let child_indexes = recipes.child_indexes(build_dependant).collect_vec();
+
+            for (edge_index, build_dependency) in child_indexes {
+                if recipes.edge(edge_index) != Some(&DependencyKind::Build) {
+                    continue;
+                }
+
+                let child_indexes = recipes.child_indexes(build_dependency).collect_vec();
+
+                for (edge_index, transitive_build_dependency) in child_indexes {
+                    if recipes.edge(edge_index) != Some(&DependencyKind::Runtime) {
+                        continue;
+                    }
+
+                    let result = recipes.try_add_edge(
+                        build_dependant,
+                        transitive_build_dependency,
+                        DependencyKind::Build,
+                    );
+
+                    match result {
+                        Ok(()) => needs_another_pass = true,
+                        Err(AddEdgeError::AlredyAdded) => (),
+                        Err(AddEdgeError::WouldCycle) => {
+                            unreachable!("edge composition should not cause cycles")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    recipes.filter_map_edges(DependencyKind::into_build)
+}
+
 fn download_recipes(
-    hashed: HashedDependencyGraph,
+    dependencies: BuildDependencyGraph,
     host: &HostPaths,
 ) -> anyhow::Result<DownloadedDependencyGraph> {
     info!("downloading the recipe sources");
 
-    let downloaded = hashed.try_map(|dependency| {
+    let downloaded = dependencies.try_map(|dependency| {
         let source = download(dependency.recipe, &dependency.lock, host)?;
 
         anyhow::Ok(DownloadedRecipe {
@@ -355,7 +403,8 @@ pub(crate) fn realise(
     let dependencies = make_dependency_graph(manifest, recipes)?;
     let locked = lock_recipes(dependencies, host)?;
     let hashed = hash_recipes(locked);
-    let downloaded = download_recipes(hashed, host)?;
+    let build_dependencies = flatten_runtime_dependencies(hashed);
+    let downloaded = download_recipes(build_dependencies, host)?;
     let already_installed = find_installed_recipes();
     let built = build_recipes(downloaded, sandbox, target, host)?;
     let checked = check_recipes(built)?;
