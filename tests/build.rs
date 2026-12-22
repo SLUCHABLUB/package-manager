@@ -7,7 +7,7 @@ pub mod utilities;
 const EXPECTED_CARGO_DIRECTORY_LAYOUT: &str = indoc! {"
     755 usr
     755 usr/bin
-    755 usr/bin/hello-world 444920
+    755 usr/bin/hello-world 441040
 "};
 
 #[test]

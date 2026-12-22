@@ -1,7 +1,7 @@
 version = "local"
 
 [download.tarball]
-url = "http://localhost:1337/cargo.tar"
+url = "http://localhost:1337/x86_64-linux-gnu/cargo.tar"
 compression = "none"
 
 [build]

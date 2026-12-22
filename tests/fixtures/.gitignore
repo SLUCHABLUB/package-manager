@@ -1,4 +1,1 @@
-cargo/
-cc/
-ld/
-*.tar
+**/*.tar

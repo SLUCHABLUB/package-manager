@@ -1,7 +1,7 @@
 version = "local"
 
 [download.tarball]
-url = "http://localhost:1337/ld.tar"
+url = "http://localhost:1337/x86_64-linux-gnu/ld.tar"
 compression = "none"
 
 [build]
