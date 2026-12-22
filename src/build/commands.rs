@@ -107,6 +107,9 @@ where
         command.env("HOME", home);
     }
 
+    // TODO: Should we make a dedicated temp directory separate from the working one?
+    command.env("TMPDIR", working_directory);
+
     set_path_variables(&mut command, dependencies, target)?;
 
     Ok(command)
