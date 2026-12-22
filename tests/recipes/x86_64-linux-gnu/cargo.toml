@@ -1,11 +1,12 @@
 version = "local"
 
 [download.tarball]
-url = "http://localhost:30003"
+url = "http://localhost:1337/cargo.tar"
 compression = "none"
 
 [build]
 system = "none"
+directory = "cargo"
 
 # TODO: Make an install "preset" (or maybe a build system) for installing from an fhs image.
 [[install.copy]]

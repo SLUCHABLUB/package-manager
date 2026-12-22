@@ -1,11 +1,12 @@
 version = "local"
 
 [download.tarball]
-url = "http://localhost:30004"
+url = "http://localhost:1337/cc.tar"
 compression = "none"
 
 [build]
 system = "none"
+directory = "cc"
 
 [[install.copy]]
 from = "bin"

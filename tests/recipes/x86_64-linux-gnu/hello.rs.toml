@@ -1,12 +1,13 @@
 version = ""
 
 [download.tarball]
-url = "http://localhost:30002"
+url = "http://localhost:1337/hello-rs.tar"
 compression = "none"
 
 [build]
 system = "cargo"
 binary = "hello-world"
+directory = "hello-rs"
 
 [build.dependencies]
 cargo = "any"

@@ -1,10 +1,14 @@
 .PHONY: all clean
 
-all: cargo cc ld
+# TODO: Compress most of the tarballs.
+all: cargo cc ld hello.txt.tar hello-rs.tar cargo.tar cc.tar ld.tar
 
 CARGO_IMAGE != ../scripts/find-cargo-image.sh
 CC != command -v cc
 LD != command -v ld
+
+%.tar: %
+	tar cf $@ $<
 
 cargo:
 	cp -r "${CARGO_IMAGE}" cargo
@@ -25,3 +29,4 @@ clean:
 	rm -fr cargo
 	rm -fr cc
 	rm -fr ld
+	rm -fr *.tar

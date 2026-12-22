@@ -1,11 +1,12 @@
 version = "local"
 
 [download.tarball]
-url = "http://localhost:30005"
+url = "http://localhost:1337/ld.tar"
 compression = "none"
 
 [build]
 system = "none"
+directory = "ld"
 
 [[install.copy]]
 from = "bin"

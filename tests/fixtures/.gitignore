@@ -1,3 +1,4 @@
 cargo/
 cc/
 ld/
+*.tar

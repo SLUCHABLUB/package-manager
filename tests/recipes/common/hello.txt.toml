@@ -3,7 +3,7 @@ version = "1"
 build.system = "none"
 
 [download.single_file]
-url = "http:localhost:30000/hello.txt"
+url = "http://localhost:1337/hello.txt"
 
 # TODO: Enable unknown field rejection in the tests.
 [[install.copy]]
