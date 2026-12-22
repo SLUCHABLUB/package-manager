@@ -76,6 +76,22 @@ pub(super) fn landlock_current_thread<'dependencies>(
     // TODO: Remove.
     ruleset = allow_reading_file(ruleset, "/lib64/ld-linux-x86-64.so.2")?;
 
+    // TODO: Remove.
+    ruleset = allow_reading_file(ruleset, "/lib/crti.o")?;
+    ruleset = allow_reading_file(ruleset, "/lib/crtn.o")?;
+    ruleset = allow_reading_file(ruleset, "/lib/libc.so")?;
+    ruleset = allow_reading_file(ruleset, "/lib/libdl.a")?;
+    ruleset = allow_reading_file(ruleset, "/lib/libgcc_s.so.1")?;
+    ruleset = allow_reading_file(ruleset, "/lib/libm.so")?;
+    ruleset = allow_reading_file(ruleset, "/lib/libpthread.a")?;
+    ruleset = allow_reading_file(ruleset, "/lib/librt.a")?;
+    ruleset = allow_reading_file(ruleset, "/lib/libutil.a")?;
+    ruleset = allow_reading_file(ruleset, "/lib/Scrt1.o")?;
+    ruleset = allow_reading_file(ruleset, "/usr/lib/libc.so.6")?;
+    ruleset = allow_reading_file(ruleset, "/usr/lib/libm.so.6")?;
+    ruleset = allow_reading_file(ruleset, "/usr/lib/libmvec.so.1")?;
+    ruleset = allow_reading_file(ruleset, "/usr/lib/libc_nonshared.a")?;
+
     let status = ruleset.restrict_self()?;
 
     match status.landlock {

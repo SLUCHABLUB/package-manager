@@ -1,0 +1,8 @@
+[package]
+name = "hello-world"
+version = "0.1.0"
+edition = "2024"
+
+# TODO: Solve this in a better way.
+# Cargo searches for a workspace and finds our Cargo.toml (since landlock cannot restrict that) which it can't read and thus errors.
+[workspace]

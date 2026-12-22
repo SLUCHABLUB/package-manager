@@ -1,0 +1,17 @@
+version = ""
+
+[download.tarball]
+url = "http://localhost:30002"
+compression = "none"
+
+[build]
+system = "cargo"
+binary = "hello-world"
+
+[build.dependencies]
+cargo = "any"
+
+[dependencies]
+"libc.so".exact = "6"
+"libgcc_s.so".exact = "1"
+"ld-linux-x86-64.so".exact = "2"

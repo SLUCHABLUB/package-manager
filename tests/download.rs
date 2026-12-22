@@ -21,6 +21,7 @@ fn download_single_file() {
     assert_eq!(dump.to_string(), EXPECTED_DIRECTORY_LAYOUT);
 }
 
+// TODO: Test compression.
 #[test]
 fn download_tarball() {
     serve_tared_fixture("hello_text", 30_001);

@@ -1,0 +1,18 @@
+version = "local"
+
+[download.tarball]
+url = "http://localhost:30005"
+compression = "none"
+
+[build]
+system = "none"
+
+[[install.copy]]
+from = "bin"
+to.executables = "."
+recursive = true
+
+[[install.copy]]
+from = "lib"
+to.libraries = "."
+recursive = true

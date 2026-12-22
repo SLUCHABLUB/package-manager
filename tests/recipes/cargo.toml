@@ -1,0 +1,22 @@
+version = "local"
+
+[download.tarball]
+url = "http://localhost:30003"
+compression = "none"
+
+[build]
+system = "none"
+
+# TODO: Make an install "preset" (or maybe a build system) for installing from an fhs image.
+[[install.copy]]
+from = "bin"
+to.executables = "."
+recursive = true
+
+[[install.copy]]
+from = "lib"
+to.libraries = "."
+recursive = true
+
+[dependencies]
+cc.exact = "local"
