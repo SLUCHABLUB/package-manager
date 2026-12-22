@@ -1,5 +1,6 @@
 install_location = "/usr"
-recipe_directories = ["recipes"]
+# TODO: Add manifests for more architectures.
+recipe_directories = ["recipes/x86_64-linux-gnu"]
 
 [packages]
 "hello.rs" = "any"

@@ -12,6 +12,10 @@ const EXPECTED_CARGO_DIRECTORY_LAYOUT: &str = indoc! {"
 "};
 
 #[test]
+#[cfg_attr(
+    not(all(target_arch = "x86_64", target_os = "linux", target_env = "gnu")),
+    ignore = "uses x86_64 linux gnu specific recipes"
+)]
 fn build_with_cargo() {
     serve_tared_fixture("hello-rs", 30_002);
     serve_tared_fixture("cargo", 30_003);
