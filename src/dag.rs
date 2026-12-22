@@ -237,6 +237,8 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
     {
         let mut outputs = RapidHashMap::new();
 
+        let roots = self.root_indexes().collect_vec();
+
         // We need to collect here to not capture the DAG.
         let indexes = self
             .indexes_bottom_up()
@@ -264,7 +266,24 @@ impl<Node: Eq, Edge: Eq + 'static> Dag<Node, Edge> {
             outputs.insert(index, result);
         }
 
-        Ok(outputs.into_values())
+        Ok(roots
+            .into_iter()
+            .map(|root| {
+                outputs
+                    .remove(&root)
+                    .expect("the value should not have been taken yet")
+            })
+            .collect_vec()
+            .into_iter())
+    }
+
+    fn parent_count(&self, node: NodeIndex) -> usize {
+        self.inner.edges_directed(node, Direction::Incoming).count()
+    }
+
+    fn root_indexes(&self) -> impl Iterator<Item = NodeIndex> {
+        self.node_indexes()
+            .filter(|&node| self.parent_count(node) == 0)
     }
 
     pub(crate) fn child_indexes(
