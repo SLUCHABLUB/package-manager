@@ -1,0 +1,66 @@
+default cache-dir = "../../target/werk"
+default target = "build"
+
+let collected_programs = ["cargo", "cc", "ld"]
+let generated_directories = collected_programs | map "x86_64-linux-gnu/{}"
+
+let tarballs = [
+    "hello-rs.tar",
+    "hello.txt.tar",
+    generated_directories | map "{}.tar",
+] | flatten
+
+build "%.tar" {
+    from "%"
+
+    let directory_name = shell "basename {in}"
+    let parent = shell "dirname {in}"
+
+    # We need the -C flag since werk can't change the working directory.
+    run "tar cf <out> -C {parent} {directory_name}"
+}
+
+build "x86_64-linux-gnu/cargo" {
+    let cargo = shell "sh ../scripts/find-cargo-image.sh"
+
+    run [
+        "cp -r {cargo} <out>",
+        "sh ../scripts/collect-libraries.sh <out>",
+    ]
+}
+
+build "x86_64-linux-gnu/cc" {
+    let cc = which "cc"
+
+    let plugin_path = "lib/gcc/x86_64-pc-linux-gnu/16"
+
+    run [
+        "mkdir -p <out>/bin",
+        "cp -H {cc} <out>/bin/cc",
+        "sh ../scripts/collect-libraries.sh <out>",
+        "mkdir -p <out>/{plugin_path}",
+
+        "cp /usr/{plugin_path}/liblto_plugin.so <out>/{plugin_path}",
+        "cp /usr/{plugin_path}/crtbeginS.o <out>/{plugin_path}",
+        "cp /usr/{plugin_path}/crtendS.o <out>/{plugin_path}",
+        "cp /usr/lib/libgcc_s.so.1 <out>/lib/libgcc_s.so"
+    ]
+}
+
+build "x86_64-linux-gnu/ld" {
+    let ld = which "ld"
+
+    run [
+        "mkdir -p <out>/bin",
+        "cp -H {ld} <out>/bin/ld",
+        "sh ../scripts/collect-libraries.sh <out>",
+    ]
+}
+
+task build {
+    build tarballs
+}
+
+task clean {
+    run "rm -fr <tarballs*> <generated_directories*>"
+}

@@ -29,14 +29,13 @@ set -o noglob
 
 # shellcheck disable=SC2086
 find "$image" -type f -a $EXTRA_FILTERS | while IFS= read -r file; do
-    # exit 1
     header="$(head -c 4 "$file" | tr -d '[:cntrl:'])"
 
     if [ "$header" != "ELF" ]; then
         continue
     fi
 
-    ldd "$file" 2> /dev/null | while read -r _name arrow location _address; do
+    { ldd "$file" 2> /dev/null || true; } | while read -r _name arrow location _address; do
         if [ "$arrow" != "=>" ]; then
             continue
         fi
